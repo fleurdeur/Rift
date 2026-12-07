@@ -34,7 +34,8 @@ component ImportTip inherits Rectangle {
 
 export component SettingsPage inherits Rectangle {
     width: 100%;
-    height: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
     background: Theme.bg;
     VerticalLayout {
         spacing: 0;
@@ -52,6 +53,7 @@ export component SettingsPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 16px; padding-right: 16px; padding-bottom: 22px;
                 spacing: 14px;
@@ -64,16 +66,14 @@ export component SettingsPage inherits Rectangle {
                         padding: 14px; spacing: 12px;
                         Rectangle {
                             width: 62px; height: 62px; border-radius: 31px; background: #00000028;
-                            Text { text: "R"; color: #ffffff; font-size: 27px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: App.account-initial; color: #ffffff; font-size: 27px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                         }
                         VerticalLayout { horizontal-stretch: 1; spacing: 2px; alignment: center;
-                            TextInput {
+                            Text {
                                 text: App.account-name;
                                 color: #ffffff;
                                 font-size: (20px * Theme.font-scale);
                                 font-weight: 800;
-                                single-line: true;
-                                edited => { App.set-account-name(self.text); }
                             }
                             Text { text: App.account-sub; color: #ffffffcc; font-size: (11px * Theme.font-scale); }
                             Text { text: App.liked-count + " liked · " + App.playlists.length + " playlists · " + App.local-count + " local"; color: #ffffffa8; font-size: (10px * Theme.font-scale); }
@@ -113,6 +113,10 @@ export component SettingsPage inherits Rectangle {
                     TouchArea { width: 100%; height: 100%; clicked => { App.navigate("eq"); } }
                 }
 
+                SectionCard { title: "YOUR RECAP";
+                    SettingRow { title: "Listening recap"; subtitle: App.recap-minutes + " minutes · " + App.recap-tracks + " tracks · " + App.recap-artists + " artists"; icon: "sparkle"; clicked => { App.navigate("recap"); } }
+                }
+
                 SectionCard { title: "APPEARANCE";
                     SettingRow {
                         title: "Theme";
@@ -142,6 +146,10 @@ export component SettingsPage inherits Rectangle {
                             TouchArea { width: 100%; height: 100%; clicked => { App.set-font-scale(Math.min(1.35, App.font-scale + 0.05)); } }
                         }
                     }
+                }
+
+                SectionCard { title: "ARTWORK & LYRICS";
+                    SettingRow { title: "Cover quality & animation"; subtitle: App.cover-quality + " covers · " + App.cover-mode + " · " + App.lyrics-animation + " lyrics"; icon: "album"; clicked => { App.navigate("media"); } }
                 }
 
                 SectionCard { title: "PLAYBACK";
@@ -179,12 +187,17 @@ export component SettingsPage inherits Rectangle {
                     SettingRow { title: "Download quality"; subtitle: App.download-quality; icon: "download"; clicked => { App.download-quality = App.download-quality == "Best" ? "Data saver" : "Best"; App.save-settings(); } }
                 }
 
-                SectionCard { title: "ABOUT";
-                    SettingRow { title: "Rift for Android"; subtitle: "Version 1.0.0 · native Rust"; icon: "sparkle"; clicked => { App.open-url("https://github.com/fleurdeur/Rift"); } }
-                    Rectangle { height: 1px; background: Theme.line; }
-                    SettingRow { title: "Source code"; subtitle: "github.com/fleurdeur/Rift"; icon: "person"; clicked => { App.open-url("https://github.com/fleurdeur/Rift"); } }
-                    Rectangle { height: 1px; background: Theme.line; }
-                    SettingRow { title: "Licenses"; subtitle: "MIT · Slint · Symphonia · Rodio"; icon: "library"; clicked => { App.toast-message("Open-source licenses are included in the repository"); } }
+                Rectangle {
+                    height: 62px; border-radius: 8px; background: Theme.surface;
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; spacing: 10px;
+                        Icon { name: "sparkle"; tint: Theme.accent; size: 18px; }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 1px; alignment: center;
+                            Text { text: "Rift 1.0.3 · native Rust + Slint"; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 700; }
+                            Text { text: "Region: " + App.region-name + " · github.com/fleurdeur/Rift"; color: Theme.text-sub; font-size: (10px * Theme.font-scale); }
+                        }
+                        Icon { name: "chevron-right"; tint: Theme.text-sub; size: 16px; }
+                    }
+                    TouchArea { width: 100%; height: 100%; clicked => { App.open-url("https://github.com/fleurdeur/Rift"); } }
                 }
 
                 Text { text: "Made for humans. No ads. No tracking. Never."; color: Theme.text-faint; font-size: (10px * Theme.font-scale); horizontal-alignment: center; }
@@ -212,6 +225,7 @@ export component SpotifyPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 16px; padding-right: 16px; padding-bottom: 20px; spacing: 12px;
                 Rectangle {
@@ -280,6 +294,7 @@ export component ImportPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px; spacing: 14px;
 

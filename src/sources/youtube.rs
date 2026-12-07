@@ -1,5 +1,6 @@
 use crate::model::{Track, Source};
 use serde_json::{json, Value};
+use std::io::Read;
 use std::time::Duration;
 
 const ANDROID_VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip";
@@ -26,20 +27,35 @@ fn post_json(url: &str, body: Value, android: bool) -> anyhow::Result<Value> {
     Ok(resp.json()?)
 }
 
-fn web_context() -> Value {
+fn web_context_for(gl: &str, hl: &str) -> Value {
     json!({
         "client": {
             "clientName": "WEB",
             "clientVersion": "2.20240101.00.00",
-            "hl": "en",
-            "gl": "US"
+            "hl": hl,
+            "gl": gl.to_ascii_uppercase()
         }
     })
 }
 
+fn web_context() -> Value {
+    web_context_for("US", "en")
+}
+
 pub fn search(query: &str, limit: usize) -> anyhow::Result<Vec<Track>> {
+    search_in_region(query, limit, "US", "en")
+}
+
+/// Search with the phone's storefront country and language. This is what makes
+/// the home feed and search results feel local instead of hard-coded to the US.
+pub fn search_in_region(
+    query: &str,
+    limit: usize,
+    gl: &str,
+    hl: &str,
+) -> anyhow::Result<Vec<Track>> {
     let body = json!({
-        "context": web_context(),
+        "context": web_context_for(gl, hl),
         "query": query,
         "params": "EgIQAQ==",
         "contentCheckOk": true,
@@ -184,7 +200,25 @@ pub struct StreamInfo {
     pub duration: u64,
 }
 
+/// Account-free resolver. The YouTube Innertube path mirrors the approach used
+/// by ArchiveTune/youtubei.js: a signed-out embedded/AI client session is
+/// created locally, never a user cookie. If YouTube rate-limits that client we
+/// transparently fall back to public Piped/Invidious mirrors.
 pub fn stream_info(video_id: &str, quality: &str) -> anyhow::Result<StreamInfo> {
+    match stream_info_player(video_id, quality) {
+        Ok(info) => Ok(info),
+        Err(primary) => {
+            match stream_info_public(video_id, quality) {
+                Ok(info) => Ok(info),
+                Err(fallback) => Err(anyhow::anyhow!(
+                    "No account-free stream available. YouTube: {primary}. Mirrors: {fallback}"
+                )),
+            }
+        }
+    }
+}
+
+fn stream_info_player(video_id: &str, quality: &str) -> anyhow::Result<StreamInfo> {
     let context = json!({
         "client": {
             "clientName": "ANDROID_VR",
@@ -288,6 +322,100 @@ pub fn stream_info(video_id: &str, quality: &str) -> anyhow::Result<StreamInfo> 
     })
 }
 
+fn stream_info_public(video_id: &str, quality: &str) -> anyhow::Result<StreamInfo> {
+    let c = client();
+    let endpoints = [
+        format!("https://pipedapi.kavin.rocks/streams/{video_id}"),
+        format!("https://pipedapi.adminforge.de/streams/{video_id}"),
+        format!("https://pipedapi.reallyaweso.me/streams/{video_id}"),
+        format!("https://inv.nadeko.net/api/v1/videos/{video_id}"),
+    ];
+    let mut last_error = String::from("public mirrors unavailable");
+    for endpoint in endpoints {
+        let Ok(resp) = c
+            .get(&endpoint)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) Rift/1.0")
+            .timeout(Duration::from_secs(18))
+            .send()
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            last_error = format!("{endpoint} returned {}", resp.status());
+            continue;
+        }
+        let Ok(data) = resp.json::<Value>() else {
+            continue;
+        };
+        let mut candidates: Vec<(u64, String, String, bool)> = Vec::new();
+        if let Some(streams) = data.get("audioStreams").and_then(|v| v.as_array()) {
+            for f in streams {
+                let Some(url) = f.get("url").and_then(|v| v.as_str()) else { continue };
+                let mime = f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("audio/mp4");
+                let bitrate = f.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
+                candidates.push((
+                    bitrate,
+                    url.to_string(),
+                    mime.to_string(),
+                    url.contains(".m3u8") || mime.contains("mpegURL"),
+                ));
+            }
+        }
+        if let Some(formats) = data.get("adaptiveFormats").and_then(|v| v.as_array()) {
+            for f in formats {
+                let mime = f.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                if !mime.starts_with("audio/") {
+                    continue;
+                }
+                let Some(url) = f.get("url").and_then(|v| v.as_str()) else { continue };
+                let bitrate = f.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
+                candidates.push((
+                    bitrate,
+                    url.to_string(),
+                    mime.to_string(),
+                    url.contains(".m3u8") || mime.contains("mpegURL"),
+                ));
+            }
+        }
+        if candidates.is_empty() {
+            last_error = format!("{endpoint} returned no audio formats");
+            continue;
+        }
+        let aac: Vec<_> = candidates
+            .iter()
+            .filter(|(_, _, m, h)| m.contains("mp4a") || *h)
+            .cloned()
+            .collect();
+        let mut pool = if aac.is_empty() { candidates } else { aac };
+        pool.sort_by_key(|c| c.0);
+        let chosen = match quality {
+            "Low" => pool.first().cloned().unwrap_or_else(|| pool.last().cloned().unwrap()),
+            "High" => pool
+                .iter()
+                .min_by_key(|c| c.0.abs_diff(160_000))
+                .cloned()
+                .unwrap_or_else(|| pool.last().cloned().unwrap()),
+            _ => pool.last().cloned().unwrap(),
+        };
+        return Ok(StreamInfo {
+            url: chosen.1,
+            mime: chosen.2,
+            bitrate: chosen.0,
+            hls: chosen.3,
+            duration: data
+                .get("duration")
+                .and_then(|v| v.as_u64())
+                .or_else(|| {
+                    data.get("lengthSeconds")
+                        .and_then(|v| v.as_str())
+                        .and_then(|v| v.parse().ok())
+                })
+                .unwrap_or(0),
+        });
+    }
+    anyhow::bail!(last_error)
+}
+
 pub fn playlist_tracks(list_id: &str) -> anyhow::Result<(String, Vec<Track>)> {
     let body = json!({
         "context": web_context(),
@@ -303,13 +431,12 @@ pub fn playlist_tracks(list_id: &str) -> anyhow::Result<(String, Vec<Track>)> {
     let title = data
         .pointer("/metadata/playlistMetadataRenderer/title")
         .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
         .or_else(|| {
             data.pointer("/header/playlistHeaderRenderer/title")
                 .and_then(|x| text_of(Some(x)))
-                .map(|s| Box::leak(s.into_boxed_str()) as &str)
         })
-        .unwrap_or("Imported YouTube playlist")
-        .to_string();
+        .unwrap_or_else(|| "Imported YouTube playlist".to_string());
     let mut tracks = Vec::new();
     let mut seen = std::collections::HashSet::new();
     collect_playlist_videos(&data, &mut tracks, &mut seen);
@@ -389,7 +516,9 @@ pub fn download_audio(
         crate::sources::hls::download_hls(&info.url, dest)?;
         return Ok(());
     }
-    let bytes = client()
+    // Stream to disk instead of buffering the whole track in RAM so long
+    // files cannot blow up memory and playback can start sooner.
+    let mut resp = client()
         .get(&info.url)
         .header("User-Agent", ANDROID_VR_UA)
         .header("Accept", "*/*")
@@ -397,12 +526,26 @@ pub fn download_audio(
         .header("Referer", "https://www.youtube.com/")
         .timeout(Duration::from_secs(120))
         .send()?
-        .error_for_status()?
-        .bytes()?;
-    if bytes.len() < 4096 {
+        .error_for_status()?;
+    let file = std::fs::File::create(dest)?;
+    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
+    let mut total = 0usize;
+    let mut chunk: Vec<u8> = Vec::with_capacity(128 * 1024);
+    while total < 80 * 1024 * 1024 {
+        chunk.clear();
+        let n = std::io::Read::by_ref(&mut resp)
+            .take(128 * 1024)
+            .read_to_end(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        std::io::Write::write_all(&mut writer, &chunk)?;
+        total += n;
+    }
+    std::io::Write::flush(&mut writer)?;
+    if total < 4096 {
         anyhow::bail!("Audio download was too small");
     }
-    std::fs::write(dest, &bytes)?;
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.0.0";
+pub const APP_VERSION: &str = "1.0.3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -11,6 +11,7 @@ pub enum Source {
     Local,
     Demo,
     Spotify,
+    Clip,
 }
 
 impl Source {
@@ -21,6 +22,7 @@ impl Source {
             Source::Local => "Local",
             Source::Demo => "Rift",
             Source::Spotify => "Spotify",
+            Source::Clip => "Clip",
         }
     }
     pub fn prefix(&self) -> &'static str {
@@ -30,6 +32,7 @@ impl Source {
             Source::Local => "local",
             Source::Demo => "demo",
             Source::Spotify => "spotify",
+            Source::Clip => "clip",
         }
     }
 }
@@ -62,6 +65,14 @@ pub struct Track {
     pub accent: String,
     #[serde(default)]
     pub hls: bool,
+    #[serde(default)]
+    pub clip_start: u64,
+    #[serde(default)]
+    pub clip_end: u64,
+    #[serde(default)]
+    pub is_clip: bool,
+    #[serde(default)]
+    pub clip_loop: bool,
 }
 
 impl Track {
@@ -88,6 +99,10 @@ impl Track {
             play_count: 0,
             accent: accent_for(&id),
             hls: false,
+            clip_start: 0,
+            clip_end: 0,
+            is_clip: false,
+            clip_loop: false,
         }
     }
 
@@ -141,11 +156,20 @@ pub struct HistoryEntry {
     pub played_at: i64,
 }
 
+pub const DEFAULT_EQ_FREQS: [f32; 10] = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+pub const DEFAULT_EQ_QS: [f32; 10] = [1.25; 10];
+/// 0 = peak, 1 = low shelf, 2 = high shelf, 3 = low pass, 4 = high pass, 5 = bypass.
+pub const DEFAULT_EQ_TYPES: [i32; 10] = [1, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EqProfile {
     pub name: String,
     pub gains: [f32; 10],
+    pub freqs: [f32; 10],
+    pub qs: [f32; 10],
+    pub types: [i32; 10],
+    pub preamp: f32,
     pub bass: f32,
     pub reverb: f32,
     pub speed: f32,
@@ -177,6 +201,10 @@ impl Default for EqProfile {
         Self {
             name: "Profile".into(),
             gains: [0.0; 10],
+            freqs: DEFAULT_EQ_FREQS,
+            qs: DEFAULT_EQ_QS,
+            types: DEFAULT_EQ_TYPES,
+            preamp: 0.0,
             bass: 0.0,
             reverb: 0.0,
             speed: 1.0,
@@ -219,8 +247,16 @@ pub struct Settings {
     pub visualizer: bool,
     pub audio_quality: String,
     pub download_quality: String,
+    pub cover_quality: String,
+    pub cover_mode: String,
+    pub lyrics_animation: String,
     pub account_name: String,
     pub eq_gains: [f32; 10],
+    pub eq_freqs: [f32; 10],
+    pub eq_qs: [f32; 10],
+    pub eq_types: [i32; 10],
+    pub preamp: f32,
+    pub eq_on: bool,
     pub speed: f32,
     pub pitch: f32,
     pub bass: f32,
@@ -259,6 +295,8 @@ pub struct Settings {
     pub headphone_profile: String,
     pub visualizer_mode: String,
     pub eq_tab: String,
+    pub region_code: String,
+    pub region_name: String,
 }
 
 impl Default for Settings {
@@ -275,8 +313,16 @@ impl Default for Settings {
             visualizer: true,
             audio_quality: "High".into(),
             download_quality: "Best".into(),
+            cover_quality: "High".into(),
+            cover_mode: "Album art".into(),
+            lyrics_animation: "Apple Music".into(),
             account_name: "Listener".into(),
             eq_gains: [0.0; 10],
+            eq_freqs: DEFAULT_EQ_FREQS,
+            eq_qs: DEFAULT_EQ_QS,
+            eq_types: DEFAULT_EQ_TYPES,
+            preamp: 0.0,
+            eq_on: true,
             speed: 1.0,
             pitch: 0.0,
             bass: 0.0,
@@ -315,6 +361,8 @@ impl Default for Settings {
             headphone_profile: "Flat / reference".into(),
             visualizer_mode: "Bars".into(),
             eq_tab: "Equalizer".into(),
+            region_code: "us".into(),
+            region_name: "Global".into(),
         }
     }
 }
@@ -349,6 +397,7 @@ pub struct Core {
     pub home_recent: Vec<String>,
     pub home_made: Vec<String>,
     pub home_trending: Vec<String>,
+    pub home_regional: Vec<String>,
     pub home_quick: Vec<String>,
     pub search_results: Vec<String>,
     pub search_source: String,
@@ -372,6 +421,8 @@ pub struct Core {
     pub pending_seek: Option<i64>,
     pub sleep_until: Option<i64>,
     pub last_ended_handled: bool,
+    pub settings_dirty: bool,
+    pub library_dirty: bool,
     pub queued_track_ids: Vec<String>,
 }
 
@@ -397,6 +448,7 @@ impl Core {
             home_recent: Vec::new(),
             home_made: Vec::new(),
             home_trending: Vec::new(),
+            home_regional: Vec::new(),
             home_quick: Vec::new(),
             search_results: Vec::new(),
             search_source: "All".into(),
@@ -420,6 +472,8 @@ impl Core {
             pending_seek: None,
             sleep_until: None,
             last_ended_handled: false,
+            settings_dirty: false,
+            library_dirty: false,
             queued_track_ids: Vec::new(),
         }
     }
@@ -561,11 +615,24 @@ impl Core {
         self.toast_until = now_millis() + 2600;
     }
 
-    pub fn save_settings(&self, paths: &crate::paths::Paths) {
+    /// Queue a settings flush for the background persistence thread, so the
+    /// UI thread never blocks on a JSON write.
+    pub fn save_settings(&mut self, _paths: &crate::paths::Paths) {
+        self.settings_dirty = true;
+    }
+
+    /// Synchronous write, used by the persistence thread and at shutdown.
+    pub fn save_settings_now(&self, paths: &crate::paths::Paths) {
         let _ = storage_save_json(&paths.settings_file, &self.settings);
     }
 
-    pub fn save_library(&self, paths: &crate::paths::Paths) {
+    /// Queue a library flush for the background persistence thread.
+    pub fn save_library(&mut self, _paths: &crate::paths::Paths) {
+        self.library_dirty = true;
+    }
+
+    /// Synchronous write, used by the persistence thread and at shutdown.
+    pub fn save_library_now(&self, paths: &crate::paths::Paths) {
         let file = LibraryFile {
             tracks: self.tracks.values().cloned().collect(),
             playlists: self.playlists.clone(),

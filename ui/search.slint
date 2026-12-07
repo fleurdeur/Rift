@@ -6,7 +6,8 @@ import { Chip, TrackRow, Cover, SectionTitle, IconButton } from "widgets.slint";
 
 export component SearchPage inherits Rectangle {
     width: 100%;
-    height: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
     background: Theme.bg;
     VerticalLayout {
         spacing: 0;
@@ -67,6 +68,7 @@ export component SearchPage inherits Rectangle {
             min-width: 0px;
             width: 100%;
             vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 16px; padding-right: 16px; padding-bottom: 20px;
                 spacing: 16px;
@@ -99,6 +101,7 @@ export component SearchPage inherits Rectangle {
                                 horizontal-stretch: 1;
                                 property <color> tile-color: [#1ed760, #0ea5a0, #f59e0b, #8b5cf6, #ec4899, #ef4444, #3b82f6, #14b8a6][idx];
                                 background: tile-color;
+                                Rectangle { width: 100%; height: 100%; background: #00000030; }
                                 Rectangle {
                                     x: parent.width - 34px; y: parent.height - 32px;
                                     width: 82px; height: 82px; border-radius: 6px;
@@ -106,8 +109,9 @@ export component SearchPage inherits Rectangle {
                                 }
                                 Text {
                                     text: idx < App.genres.length ? App.genres[idx] : "";
-                                    color: #000000; font-size: (16px * Theme.font-scale); font-weight: 800;
+                                    color: #ffffff; font-size: (16px * Theme.font-scale); font-weight: 800;
                                     x: 12px; y: 12px; width: parent.width - 54px;
+                                    vertical-alignment: center;
                                 }
                                 TouchArea { width: 100%; height: 100%; clicked => { if (idx < App.genres.length) { App.navigate("search"); App.search(App.genres[idx]); } } }
                             }

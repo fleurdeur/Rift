@@ -69,19 +69,33 @@ export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 cargo ndk -t arm64-v8a -P 26 -o jniLibs build --release
 ./scripts/package-android.sh
 
-# Universal APK (ARM64 + 32-bit ARMv7)
-cargo ndk -t armeabi-v7a -P 26 -o jniLibs build --release
-RIFT_ABIS="arm64-v8a armeabi-v7a" ./scripts/package-android.sh
+# Intel emulators
+cargo ndk -t x86_64 -P 26 -o jniLibs build --release
+cargo ndk -t x86 -P 26 -o jniLibs build --release
+RIFT_ABIS="x86_64 x86" ./scripts/package-android.sh
 ```
 
 `cargo ndk -t` takes Android ABI names (`arm64-v8a`, `armeabi-v7a`). The packaging script uses
 `aapt2`, `zipalign` and `apksigner` from build-tools 35.0.0 and produces
-`target/Rift.apk`. Use your own release keystore for distribution; the sample
-script falls back to the local debug key.
+`target/Rift.apk`, signed with the release keystore: set `RIFT_KEYSTORE`,
+`RIFT_KEYSTORE_PASS` (or `RIFT_KEYSTORE_PASS_FILE`) and optionally
+`RIFT_KEY_ALIAS` (default `rift`). There is deliberately no debug-key fallback,
+so a misconfigured machine fails instead of shipping an unsigned-looking APK.
+Set `RIFT_ABIS` to package a single ABI; multiple ABIs produce one universal APK.
 
 > ARMv7 note: prebuilt Skia binaries are currently published only for 64-bit
 > Android. Building ARMv7 compiles Skia from source, so it needs a full NDK
 > toolchain, `libclang` discoverable by bindgen, and roughly 2 GB of free disk.
+> Until those binaries are published, releases ship ARM64 and the x86 emulator
+> ABIs.
+
+## Release
+
+`.github/workflows/android.yml` builds and signs APKs. It needs repository
+secrets `RIFT_KEYSTORE_B64` (base64 of the `.jks`) and
+`RIFT_KEYSTORE_PASS`. The workflow is started manually
+(`gh workflow run android.yml`), so a tag push never publishes an unsigned or
+failed build.
 
 Desktop preview (development only):
 

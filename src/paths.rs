@@ -8,6 +8,7 @@ pub struct Paths {
     pub audio: PathBuf,
     pub art: PathBuf,
     pub lyrics: PathBuf,
+    pub themes: PathBuf,
     pub settings_file: PathBuf,
     pub library_file: PathBuf,
 }
@@ -26,7 +27,7 @@ pub fn init_root() {
         return;
     }
     let root = if cfg!(target_os = "android") {
-        PathBuf::from("/data/data/io.github.rootscripts.riff/files")
+        PathBuf::from("/data/data/com.arch.rift/files")
     } else {
         std::env::var_os("RIFF_DATA_DIR")
             .map(PathBuf::from)
@@ -52,7 +53,8 @@ pub fn paths() -> &'static Paths {
         let audio = cache.join("audio");
         let art = cache.join("art");
         let lyrics = cache.join("lyrics");
-        for d in [&cache, &audio, &art, &lyrics] {
+        let themes = root.join("themes");
+        for d in [&cache, &audio, &art, &lyrics, &themes] {
             let _ = std::fs::create_dir_all(d);
         }
         Paths {
@@ -63,6 +65,7 @@ pub fn paths() -> &'static Paths {
             audio,
             art,
             lyrics,
+            themes,
         }
     })
 }

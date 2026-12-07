@@ -11,6 +11,8 @@ import { PlayerPage } from "player.slint";
 import { EqPage } from "eq.slint";
 import { SettingsPage, ImportPage, SleepPage, SpotifyPage } from "settings.slint";
 import { ThemePage } from "themes.slint";
+import { MediaPage } from "media.slint";
+import { RecapPage } from "recap.slint";
 
 export component AppWindow inherits Window {
     title: "Rift";
@@ -19,23 +21,30 @@ export component AppWindow inherits Window {
     background: Theme.bg;
     default-font-family: "sans-serif";
 
-    property <bool> unused-main-view: App.view == "home" || App.view == "search" || App.view == "library" || App.view == "liked" || App.view == "local" || App.view == "albums" || App.view == "history" || App.view == "queue" || App.view == "playlist" || App.view == "album" || App.view == "artist" || App.view == "settings" || App.view == "themes" || App.view == "spotify" || App.view == "import" || App.view == "sleep";
-    property <bool> show-chrome: App.view == "home" || App.view == "search" || App.view == "library" || App.view == "liked" || App.view == "local" || App.view == "albums" || App.view == "history" || App.view == "queue" || App.view == "playlist" || App.view == "album" || App.view == "artist" || App.view == "settings" || App.view == "themes" || App.view == "spotify" || App.view == "import" || App.view == "sleep";
+    property <bool> show-chrome: App.view == "home" || App.view == "search" || App.view == "library" || App.view == "liked" || App.view == "local" || App.view == "clips" || App.view == "albums" || App.view == "history" || App.view == "queue" || App.view == "playlist" || App.view == "album" || App.view == "artist" || App.view == "settings" || App.view == "themes" || App.view == "spotify" || App.view == "import" || App.view == "sleep" || App.view == "media" || App.view == "recap";
+    property <bool> show-mini: App.current.id != "" && show-chrome && App.view != "now-playing" && App.view != "lyrics";
+    property <length> chrome-height: show-chrome ? 66px : 0px;
+    property <length> mini-height: show-mini ? 70px : 0px;
 
-    VerticalLayout {
-        spacing: 0;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.bg;
 
+        // Page canvas. It ends above the mini-player/navigation instead of
+        // relying on layout min-heights, which kept the old bar off-screen.
         Rectangle {
-            vertical-stretch: 1;
-            min-height: 0px;
-            background: transparent;
+            width: 100%;
+            height: root.height - root.chrome-height - root.mini-height;
             clip: true;
+            background: Theme.bg;
 
             if App.view == "home" : HomePage {}
             if App.view == "search" : SearchPage {}
             if App.view == "library" : LibraryPage {}
             if App.view == "liked" : TrackListPage { heading: "Liked songs"; subheading: App.liked-count + " tracks you love"; icon: "heart"; }
             if App.view == "local" : TrackListPage { heading: "My files"; subheading: App.local-count + " local tracks · FLAC, WAV, MP3, OGG, M4A"; icon: "folder"; }
+            if App.view == "clips" : TrackListPage { heading: "Clips"; subheading: "Shared sounds, sped-up edits and short clips"; icon: "wave"; }
             if App.view == "history" : TrackListPage { heading: "History"; subheading: "Everything you've played recently"; icon: "history"; }
             if App.view == "albums" : TrackListPage { heading: "Albums"; subheading: "From your liked and local music"; icon: "album"; }
             if App.view == "album" : AlbumPage {}
@@ -47,19 +56,31 @@ export component AppWindow inherits Window {
             if App.view == "spotify" : SpotifyPage {}
             if App.view == "import" : ImportPage {}
             if App.view == "sleep" : SleepPage {}
+            if App.view == "media" : MediaPage {}
+            if App.view == "recap" : RecapPage {}
             if App.view == "eq" : EqPage {}
         }
 
-        if App.current.id != "" && root.show-chrome && App.view != "now-playing" && App.view != "lyrics" : HorizontalLayout {
-            padding-left: 14px; padding-right: 14px; padding-bottom: 10px; padding-top: 6px;
-            MiniPlayer {}
+        if root.show-mini : MiniPlayer {
+            x: 14px;
+            y: root.height - root.chrome-height - root.mini-height + 5px;
+            width: root.width - 28px;
+            height: 58px;
+            opacity: 1;
+            animate opacity { duration: 220ms; }
         }
 
-        if root.show-chrome : BottomNav {}
+        if root.show-chrome : BottomNav {
+            y: root.height - root.chrome-height;
+            width: 100%;
+        }
 
         if App.offline && App.view == "home" : Rectangle {
-            height: 24px; background: Theme.surface-2;
-            Text { text: "Offline · showing your library"; color: Theme.text-sub; font-size: (10px * Theme.font-scale);  vertical-alignment: center; }
+            height: 24px;
+            y: root.height - root.chrome-height - root.mini-height - 24px;
+            width: 100%;
+            background: Theme.surface-2;
+            Text { text: "Offline · showing your library"; color: Theme.text-sub; font-size: (10px * Theme.font-scale); vertical-alignment: center; horizontal-alignment: center; }
         }
     }
 

@@ -32,7 +32,8 @@ component DetailHero inherits Rectangle {
 
 export component LibraryPage inherits Rectangle {
     width: 100%;
-    height: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
     background: Theme.bg;
     VerticalLayout {
         spacing: 0;
@@ -50,6 +51,7 @@ export component LibraryPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 16px; padding-right: 16px; padding-bottom: 18px; spacing: 14px;
 
@@ -169,6 +171,7 @@ export component TrackListPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px;
                 spacing: 12px;
@@ -190,6 +193,7 @@ export component AlbumPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px; spacing: 12px;
                 DetailHero { title: App.page-title; subtitle: App.page-subtitle; icon: "album"; accent: App.page-accent; art: App.page-art; }
@@ -210,6 +214,7 @@ export component ArtistPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px; spacing: 12px;
                 Rectangle {
@@ -245,6 +250,7 @@ export component PlaylistPage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px; spacing: 12px;
                 DetailHero { title: App.page-title; subtitle: App.page-subtitle; icon: "album"; accent: App.page-accent; art: App.page-art; }
@@ -270,6 +276,7 @@ export component QueuePage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 18px; padding-right: 18px; padding-bottom: 20px; spacing: 6px;
                 HorizontalLayout { spacing: 10px; alignment: center;

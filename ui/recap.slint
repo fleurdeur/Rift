@@ -1,0 +1,105 @@
+import { Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Icon } from "icons.slint";
+import { App } from "state.slint";
+import { IconButton, TrackRow } from "widgets.slint";
+
+component StatCard inherits Rectangle {
+    in property <string> kicker: "";
+    in property <string> value: "";
+    in property <string> sub: "";
+    in property <string> icon: "sparkle";
+    height: 112px;
+    border-radius: 14px;
+    background: @linear-gradient(135deg, Theme.surface-2 0%, Theme.surface 100%);
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: 13px; spacing: 3px;
+        HorizontalLayout {
+            Text { text: root.kicker; color: Theme.text-sub; font-size: (9.5px * Theme.font-scale); font-weight: 800; letter-spacing: 1px; horizontal-stretch: 1; }
+            Icon { name: root.icon; tint: Theme.accent; size: 16px; }
+        }
+        Text { text: root.value; color: Theme.text; font-size: (28px * Theme.font-scale); font-weight: 800; }
+        Text { text: root.sub; color: Theme.text-faint; font-size: (10px * Theme.font-scale); overflow: elide; }
+    }
+}
+
+export component RecapPage inherits Rectangle {
+    width: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
+    background: Theme.bg;
+
+    VerticalLayout {
+        spacing: 0;
+        Rectangle {
+            height: 58px; background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 14px; spacing: 6px;
+                IconButton { icon: "back"; tint: Theme.text; clicked => { App.navigate("settings"); } }
+                Text { text: "Your Recap"; color: Theme.text; font-size: (23px * Theme.font-scale); font-weight: 800; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+        }
+
+        ScrollView {
+            min-width: 0px; width: 100%;
+            vertical-stretch: 1; min-height: 0px;
+            VerticalLayout {
+                padding-left: 16px; padding-right: 16px; padding-bottom: 26px;
+                spacing: 13px;
+
+                Rectangle {
+                    height: 174px; border-radius: 18px; clip: true;
+                    background: @linear-gradient(145deg, App.current.accent 0%, Theme.surface-2 58%, Theme.bg 100%);
+                    Rectangle { x: -30px; y: -50px; width: 220px; height: 220px; border-radius: 110px; background: #ffffff1e; }
+                    VerticalLayout {
+                        padding: 18px; spacing: 4px; alignment: center;
+                        Text { text: "RIFT RECAP"; color: #ffffffcc; font-size: (10px * Theme.font-scale); font-weight: 800; letter-spacing: 2px; horizontal-alignment: center; }
+                        Text { text: App.recap-minutes + " min"; color: #ffffff; font-size: (42px * Theme.font-scale); font-weight: 850; horizontal-alignment: center; }
+                        Text { text: "of music this year"; color: #ffffffcc; font-size: (13px * Theme.font-scale); font-weight: 600; horizontal-alignment: center; }
+                        Text { text: App.recap-plays + " plays · " + App.recap-tracks + " tracks · " + App.recap-artists + " artists"; color: #ffffffa8; font-size: (10.5px * Theme.font-scale); horizontal-alignment: center; }
+                    }
+                }
+
+                HorizontalLayout { spacing: 9px;
+                    StatCard { kicker: "PLAYS"; value: App.recap-plays + ""; sub: "qualifying listens"; icon: "play"; }
+                    StatCard { kicker: "ARTISTS"; value: App.recap-artists + ""; sub: "different voices"; icon: "person"; }
+                }
+                HorizontalLayout { spacing: 9px;
+                    StatCard { kicker: "TRACKS"; value: App.recap-tracks + ""; sub: "unique songs"; icon: "music"; }
+                    StatCard { kicker: "MINUTES"; value: App.recap-minutes + ""; sub: "time listening"; icon: "timer"; }
+                }
+
+                Text { text: "Top songs"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; }
+                if App.recap-top-tracks.length == 0 : Rectangle {
+                    height: 96px; border-radius: 12px; background: Theme.surface;
+                    Text { text: "Play a few songs to start your recap."; color: Theme.text-sub; font-size: (12px * Theme.font-scale); horizontal-alignment: center; vertical-alignment: center; }
+                }
+                for t in App.recap-top-tracks : TrackRow { item: t; }
+
+                Text { text: "Top artists"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; }
+                for a in App.recap-top-artists : Rectangle {
+                    height: 58px; border-radius: 11px; background: Theme.surface;
+                    border-width: 1px; border-color: Theme.line;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px; spacing: 10px;
+                        Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Theme.surface-3;
+                            Icon { name: "person"; tint: Theme.accent; size: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        }
+                        Text { text: a; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+
+                Rectangle {
+                    height: 66px; border-radius: 14px; background: Theme.surface-2;
+                    HorizontalLayout { padding: 14px; spacing: 10px;
+                        Icon { name: "sparkle"; tint: Theme.accent; size: 20px; }
+                        Text { text: "Recap is built from your on-device history. Nothing leaves your phone."; color: Theme.text-sub; font-size: (11px * Theme.font-scale); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+                    }
+                }
+                Rectangle { height: 4px; }
+            }
+        }
+    }
+}

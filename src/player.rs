@@ -17,6 +17,7 @@ pub enum Cmd {
         path: PathBuf,
         duration: u64,
         start_ms: u64,
+        end_ms: u64,
     },
     Pause,
     Resume,
@@ -26,6 +27,16 @@ pub enum Cmd {
     Volume(f32),
     Speed(f32),
     Eq([f32; 10]),
+    /// Full parametric update: gains, centre frequencies in Hz, Q values and
+    /// a pre-amp trim in dB.
+    EqFull {
+        gains: [f32; 10],
+        freqs: [f32; 10],
+        qs: [f32; 10],
+        types: [i32; 10],
+        preamp: f32,
+        enabled: bool,
+    },
     Bass(f32),
     Reverb(f32),
     Normalizer(bool),
@@ -110,6 +121,11 @@ impl Default for Dynamics {
 #[derive(Clone)]
 struct FilterSettings {
     gains: [f32; 10],
+    freqs: [f32; 10],
+    qs: [f32; 10],
+    types: [i32; 10],
+    preamp: f32,
+    eq_on: bool,
     bass: f32,
     reverb: f32,
     normalizer: bool,
@@ -165,6 +181,11 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
 
     let filters = Arc::new(Mutex::new(FilterSettings {
         gains: [0.0; 10],
+        freqs: crate::model::DEFAULT_EQ_FREQS,
+        qs: crate::model::DEFAULT_EQ_QS,
+        types: crate::model::DEFAULT_EQ_TYPES,
+        preamp: 0.0,
+        eq_on: true,
         bass: 0.0,
         reverb: 0.0,
         normalizer: false,
@@ -174,7 +195,7 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
     }));
     let spectrum = Arc::new(Mutex::new([0.0f32; 32]));
 
-    let mut current: Option<(PathBuf, u64, u64)> = None; // path, duration, start
+    let mut current: Option<(PathBuf, u64, u64, u64)> = None; // path, duration, start, end
     let mut started = Instant::now();
     let mut paused_at: Option<Instant> = None;
     let mut paused_total = Duration::ZERO;
@@ -190,13 +211,14 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
                         path,
                         duration,
                         start_ms,
+                        end_ms,
                     } => {
                         ended_sent = false;
                         sim_paused = false;
                         paused_total = Duration::ZERO;
                         paused_at = None;
                         started = Instant::now();
-                        current = Some((path.clone(), duration, start_ms));
+                        current = Some((path.clone(), duration, start_ms, end_ms));
                         if let Ok(mut s) = snap.lock() {
                             s.loading = false;
                             s.playing = true;
@@ -288,7 +310,7 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
                         }
                     }
                     Cmd::Seek(pos) => {
-                        if let Some((path, duration, _)) = current.clone() {
+                        if let Some((path, duration, _, _)) = current.clone() {
                             ended_sent = false;
                             paused_total = Duration::ZERO;
                             started = Instant::now();
@@ -298,20 +320,25 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
                                 match open_source(&path, &filters, &spectrum, duration, pos) {
                                     Ok(source) => {
                                         p.append(source);
-                                        p.play();
+                                        // Resume into the paused state if the
+                                        // user was paused before seeking.
+                                        if sim_paused {
+                                            p.pause();
+                                        } else {
+                                            p.play();
+                                        }
                                     }
                                     Err(e) => {
                                         log::warn!("seek failed: {e}");
                                     }
                                 }
                             }
-                            current = Some((path, duration, pos));
+                            current = Some((path, duration, pos, 0));
+                            // Cmd::Seek already carries milliseconds.
                             if let Ok(mut s) = snap.lock() {
-                                s.position_ms = pos * 1000;
+                                s.position_ms = pos;
                                 s.ended = false;
-                                if !sim_paused {
-                                    s.playing = true;
-                                }
+                                // Preserve the paused state: do not force play.
                             }
                         }
                     }
@@ -334,6 +361,16 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
                     Cmd::Eq(g) => {
                         if let Ok(mut f) = filters.lock() {
                             f.gains = g;
+                        }
+                    }
+                    Cmd::EqFull { gains, freqs, qs, types, preamp, enabled } => {
+                        if let Ok(mut f) = filters.lock() {
+                            f.gains = gains;
+                            f.freqs = freqs;
+                            f.qs = qs;
+                            f.types = types;
+                            f.preamp = preamp;
+                            f.eq_on = enabled;
                         }
                     }
                     Cmd::Bass(b) => {
@@ -364,7 +401,7 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
         }
 
         // Update the snapshot
-        if let Some((_, duration, start_ms)) = current.as_ref() {
+        if let Some((_, duration, start_ms, end_ms)) = current.as_ref() {
             let mut pos = if let Some(p) = player.as_ref() {
                 start_ms + p.get_pos().as_millis() as u64
             } else {
@@ -386,7 +423,8 @@ fn audio_thread(rx: Receiver<Cmd>, snap: Arc<Mutex<Snapshot>>) {
                 .as_ref()
                 .map(|p| p.empty() && !p.is_paused())
                 .unwrap_or(false)
-                || (dur_ms > 0 && pos >= dur_ms);
+                || (dur_ms > 0 && pos >= dur_ms)
+                || (*end_ms > 0 && pos >= *end_ms);
             let spectrum_now = *spectrum.lock().unwrap_or_else(|e| e.into_inner());
             if let Ok(mut s) = snap.lock() {
                 s.position_ms = pos;
@@ -500,6 +538,65 @@ impl Biquad {
         }
     }
 
+    fn high_shelf(freq: f32, gain_db: f32, sr: f32) -> Self {
+        if gain_db.abs() < 0.05 {
+            return Self::identity();
+        }
+        let a = 10f32.powf(gain_db / 40.0);
+        let w0 = 2.0 * std::f32::consts::PI * freq / sr;
+        let cos = w0.cos();
+        let sin = w0.sin();
+        let alpha = sin / 2.0 * (2.0f32).sqrt();
+        let two_sqrt_a_alpha = 2.0 * a.sqrt() * alpha;
+        let a0 = (a + 1.0) - (a - 1.0) * cos + two_sqrt_a_alpha;
+        let b0 = a * ((a + 1.0) + (a - 1.0) * cos + two_sqrt_a_alpha);
+        let b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cos);
+        let b2 = a * ((a + 1.0) + (a - 1.0) * cos - two_sqrt_a_alpha);
+        let a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cos);
+        let a2 = (a + 1.0) - (a - 1.0) * cos - two_sqrt_a_alpha;
+        Self {
+            b0: b0 / a0,
+            b1: b1 / a0,
+            b2: b2 / a0,
+            a1: a1 / a0,
+            a2: a2 / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    fn low_pass(freq: f32, q: f32, sr: f32) -> Self {
+        let w0 = 2.0 * std::f32::consts::PI * freq / sr;
+        let alpha = w0.sin() / (2.0 * q);
+        let cos = w0.cos();
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: ((1.0 - cos) / 2.0) / a0,
+            b1: (1.0 - cos) / a0,
+            b2: ((1.0 - cos) / 2.0) / a0,
+            a1: (-2.0 * cos) / a0,
+            a2: (1.0 - alpha) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    fn high_pass(freq: f32, q: f32, sr: f32) -> Self {
+        let w0 = 2.0 * std::f32::consts::PI * freq / sr;
+        let alpha = w0.sin() / (2.0 * q);
+        let cos = w0.cos();
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: ((1.0 + cos) / 2.0) / a0,
+            b1: (-(1.0 + cos)) / a0,
+            b2: ((1.0 + cos) / 2.0) / a0,
+            a1: (-2.0 * cos) / a0,
+            a2: (1.0 - alpha) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
     #[inline]
     fn process(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.z1;
@@ -546,10 +643,18 @@ impl EqSource {
     {
         let channels = inner.channels().get() as usize;
         let sample_rate = inner.sample_rate().get() as f32;
-        let gains = filters.lock().map(|f| f.gains).unwrap_or([0.0; 10]);
+        let (gains, freqs, qs, types) = filters
+            .lock()
+            .map(|f| (f.gains, f.freqs, f.qs, f.types))
+            .unwrap_or((
+                [0.0; 10],
+                crate::model::DEFAULT_EQ_FREQS,
+                crate::model::DEFAULT_EQ_QS,
+                crate::model::DEFAULT_EQ_TYPES,
+            ));
         let bass_gain = filters.lock().map(|f| f.bass).unwrap_or(0.0);
         let bands = (0..channels)
-            .map(|_| make_bands(&gains, sample_rate))
+            .map(|_| make_bands(&gains, &freqs, &qs, &types, sample_rate))
             .collect();
         let bass = (0..channels)
             .map(|_| Biquad::low_shelf(110.0, bass_gain, sample_rate))
@@ -599,9 +704,16 @@ impl EqSource {
         let Ok(f) = self.filters.lock() else { return };
         let gains = f.gains;
         let bass = f.bass;
-        if gains != self.current_gains() {
+        let freqs = f.freqs;
+        let qs = f.qs;
+        let types = f.types;
+        if gains != self.current_gains()
+            || freqs != self.current_freqs()
+            || qs != self.current_qs()
+            || types != self.current_types()
+        {
             for ch in 0..self.channels {
-                self.bands[ch] = make_bands(&gains, self.sample_rate);
+                self.bands[ch] = make_bands(&gains, &freqs, &qs, &types, self.sample_rate);
                 self.bass[ch] = Biquad::low_shelf(110.0, bass, self.sample_rate);
             }
         } else if (bass - self.current_bass()).abs() > 0.05 {
@@ -616,6 +728,15 @@ impl EqSource {
     }
     fn current_bass(&self) -> f32 {
         self.filters.lock().map(|f| f.bass).unwrap_or(0.0)
+    }
+    fn current_freqs(&self) -> [f32; 10] {
+        self.filters.lock().map(|f| f.freqs).unwrap_or(crate::model::DEFAULT_EQ_FREQS)
+    }
+    fn current_qs(&self) -> [f32; 10] {
+        self.filters.lock().map(|f| f.qs).unwrap_or(crate::model::DEFAULT_EQ_QS)
+    }
+    fn current_types(&self) -> [i32; 10] {
+        self.filters.lock().map(|f| f.types).unwrap_or(crate::model::DEFAULT_EQ_TYPES)
     }
 
     fn push_spectrum(&mut self, sample: f32) {
@@ -653,12 +774,30 @@ impl EqSource {
     }
 }
 
-fn make_bands(gains: &[f32; 10], sr: f32) -> Vec<Biquad> {
-    let freqs = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+fn make_bands(
+    gains: &[f32; 10],
+    freqs: &[f32; 10],
+    qs: &[f32; 10],
+    types: &[i32; 10],
+    sr: f32,
+) -> Vec<Biquad> {
     freqs
         .iter()
         .zip(gains.iter())
-        .map(|(f, g)| Biquad::peaking(f32::min(*f, sr * 0.45), 1.25, *g, sr))
+        .zip(qs.iter())
+        .zip(types.iter())
+        .map(|(((f, g), q), t)| {
+            let f = f32::min(f.clamp(20.0, 20000.0), sr * 0.45);
+            let q = q.clamp(0.2, 8.0);
+            match t {
+                1 => Biquad::low_shelf(f, *g, sr),
+                2 => Biquad::high_shelf(f, *g, sr),
+                3 => Biquad::low_pass(f, q, sr),
+                4 => Biquad::high_pass(f, q, sr),
+                5 => Biquad::identity(),
+                _ => Biquad::peaking(f, q, *g, sr),
+            }
+        })
         .collect()
 }
 
@@ -676,16 +815,22 @@ impl Iterator for EqSource {
         if let Some(b) = self.bass.get_mut(ch) {
             x = b.process(x);
         }
-        if let Some(chain) = self.bands.get_mut(ch) {
-            for b in chain.iter_mut() {
-                x = b.process(x);
+        let bands_on = self.filters.lock().map(|f| f.eq_on).unwrap_or(true);
+        if bands_on {
+            if let Some(chain) = self.bands.get_mut(ch) {
+                for b in chain.iter_mut() {
+                    x = b.process(x);
+                }
             }
         }
-        let (reverb_amt, normalizer) = self
+        let (reverb_amt, normalizer, preamp) = self
             .filters
             .lock()
-            .map(|f| (f.reverb, f.normalizer))
-            .unwrap_or((0.0, false));
+            .map(|f| (f.reverb, f.normalizer, f.preamp))
+            .unwrap_or((0.0, false, 0.0));
+        if preamp.abs() > 0.01 {
+            x *= 10f32.powf(preamp / 20.0);
+        }
         if reverb_amt > 0.001 {
             let buf = &mut self.reverb_buf[ch];
             let pos = self.reverb_pos[ch];

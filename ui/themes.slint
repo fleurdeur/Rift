@@ -6,7 +6,8 @@ import { IconButton, ToggleSwitch } from "widgets.slint";
 
 export component ThemePage inherits Rectangle {
     width: 100%;
-    height: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
     background: Theme.bg;
     VerticalLayout {
         spacing: 0;
@@ -22,6 +23,7 @@ export component ThemePage inherits Rectangle {
         ScrollView {
             min-width: 0px;
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 padding-left: 16px; padding-right: 16px; padding-bottom: 20px;
                 spacing: 12px;
@@ -40,9 +42,15 @@ export component ThemePage inherits Rectangle {
                 }
 
                 Text { text: "SPICETIFY PALETTES"; color: Theme.text-sub; font-size: (10px * Theme.font-scale); font-weight: 800; letter-spacing: 1.2px; }
-                Text { text: App.theme-list.length + " color schemes · palette data only, layouts stay native"; color: Theme.text-faint; font-size: (10px * Theme.font-scale); wrap: word-wrap; }
+                Text { text: App.theme-list.length + " color schemes · loaded from themes/color.ini and custom JSON"; color: Theme.text-faint; font-size: (10px * Theme.font-scale); wrap: word-wrap; }
+                Rectangle { height: 34px; border-radius: 8px; background: Theme.surface-2;
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; spacing: 8px;
+                        Icon { name: "folder"; tint: Theme.accent; size: 16px; }
+                        Text { text: "Drop color.ini or .json themes into the Rift themes folder, then reopen this page."; color: Theme.text-sub; font-size: (9.5px * Theme.font-scale); vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                }
 
-                for row in 59 : HorizontalLayout {
+                for row in (App.theme-list.length + 1) / 2 : HorizontalLayout {
                     spacing: 8px;
                     for col in 2 : Rectangle {
                         property <int> idx: row * 2 + col;
@@ -68,6 +76,13 @@ export component ThemePage inherits Rectangle {
                             Text { text: item.name; color: item.text; font-size: (11.5px * Theme.font-scale); font-weight: 700; overflow: elide; }
                         }
                         TouchArea { width: 100%; height: 100%; clicked => { App.set-theme(idx); } }
+                        Rectangle {
+                            visible: App.theme-index == idx;
+                            width: 20px; height: 20px; border-radius: 10px;
+                            background: item.accent;
+                            x: parent.width - 28px; y: 8px;
+                            Icon { name: "check"; tint: #000000; size: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        }
                     }
                 }
 
