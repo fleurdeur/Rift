@@ -2,28 +2,29 @@ import { Theme } from "theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Icon } from "icons.slint";
 import { App } from "state.slint";
-import { SectionTitle, TrackCard, TrackRow, QuickCard, QuickTile, Chip, IconButton } from "widgets.slint";
+import { TrackCard, TrackRow, QuickTile, QuickCard, Chip, RevealText, RevealBlock } from "widgets.slint";
 
 export component HomePage inherits Rectangle {
     width: 100%;
-    height: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
     background: Theme.bg;
 
     VerticalLayout {
         spacing: 0;
 
-        // Spotify-style top row: avatar, filter pills, settings shortcut.
+        // Spotify-style top row: profile avatar, filter pills, release pill.
         Rectangle {
-            height: 62px;
+            height: 58px;
             background: Theme.bg;
             HorizontalLayout {
                 padding-left: 16px;
-                padding-right: 12px;
+                padding-right: 14px;
                 spacing: 10px;
                 Rectangle {
                     width: 34px; height: 34px; border-radius: 17px;
-                    background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent-2 100%);
-                    Text { text: "R"; color: #000000; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    background: @linear-gradient(135deg, #e8622c 0%, Theme.accent 100%);
+                    Text { text: App.account-initial; color: #000000; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { App.navigate("settings"); } }
                 }
                 ScrollView {
@@ -36,7 +37,15 @@ export component HomePage inherits Rectangle {
                         Chip { text: "History"; clicked => { App.navigate("history"); } }
                     }
                 }
-                IconButton { icon: "settings"; tint: Theme.text; box: 38px; icon-size: 20px; clicked => { App.navigate("settings"); } }
+                Rectangle {
+                    height: 30px; border-radius: 15px; background: Theme.surface-2;
+                    width: 92px;
+                    HorizontalLayout { alignment: center; spacing: 5px;
+                        Icon { name: "sparkle"; tint: Theme.accent; size: 13px; }
+                        Text { text: "Rift 1.0.3"; color: Theme.text; font-size: (10.5px * Theme.font-scale); font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { width: 100%; height: 100%; clicked => { App.navigate("settings"); } }
+                }
             }
         }
 
@@ -44,37 +53,47 @@ export component HomePage inherits Rectangle {
             min-width: 0px;
             width: 100%;
             vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
                 min-width: 0px;
                 width: 100%;
                 padding-left: 16px;
                 padding-right: 16px;
-                padding-bottom: 20px;
-                spacing: 18px;
+                padding-bottom: 24px;
+                spacing: 14px;
 
-                Text { text: "Good listening"; color: Theme.text; font-size: (25px * Theme.font-scale); font-weight: 800; }
+                VerticalLayout {
+                    spacing: 2px;
+                    padding-top: 4px;
+                    RevealText { text: App.greeting; color: Theme.text; font-size: (27px * Theme.font-scale); font-weight: 800; delay: 30ms; }
+                    RevealText { text: App.greeting-sub; color: Theme.text-sub; font-size: (12px * Theme.font-scale); delay: 90ms; }
+                }
 
                 // Shortcut grid, like Spotify's recents.
-                VerticalLayout {
-                    spacing: 8px;
-                    HorizontalLayout {
+                RevealBlock {
+                    delay: 140ms;
+                    height: 144px;
+                    VerticalLayout {
                         spacing: 8px;
-                        QuickTile { target: "liked"; icon: "heart"; title: "Liked songs"; sub: App.liked-count + " tracks"; accent: Theme.accent; }
-                        QuickTile { target: "local"; icon: "folder"; title: "Local files"; sub: App.local-count + " tracks"; accent: Theme.accent-2; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        QuickTile { target: "history"; icon: "history"; title: "History"; sub: App.history.length + " recently"; accent: Theme.accent; }
-                        QuickTile { target: "queue"; icon: "queue"; title: "Queue"; sub: App.queue.length + " up next"; accent: Theme.accent-2; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            QuickTile { target: "liked"; icon: "heart"; title: "Liked songs"; sub: App.liked-count + " tracks"; accent: Theme.accent; }
+                            QuickTile { target: "local"; icon: "folder"; title: "Local files"; sub: App.local-count + " tracks"; accent: Theme.accent-2; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            QuickTile { target: "history"; icon: "history"; title: "History"; sub: App.history.length + " recently"; accent: Theme.accent; }
+                            QuickTile { target: "queue"; icon: "queue"; title: "Queue"; sub: App.queue.length + " up next"; accent: Theme.accent-2; }
+                        }
                     }
                 }
 
                 if App.home-made.length > 0 : VerticalLayout {
                     spacing: 8px;
-                    SectionTitle { title: "Made for you"; action: "Refresh"; show-action: false; }
+                    RevealText { text: "Made for you"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 200ms; }
                     ScrollView {
                         min-width: 0px;
-                        height: 216px;
+                        height: 218px;
                         width: 100%;
                         HorizontalLayout {
                             min-width: 0px;
@@ -87,10 +106,10 @@ export component HomePage inherits Rectangle {
 
                 if App.home-recent.length > 0 : VerticalLayout {
                     spacing: 8px;
-                    SectionTitle { title: "Recently played"; action: "History"; show-action: true; }
+                    RevealText { text: "Recently played"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 240ms; }
                     ScrollView {
                         min-width: 0px;
-                        height: 216px;
+                        height: 218px;
                         width: 100%;
                         HorizontalLayout {
                             min-width: 0px;
@@ -101,30 +120,55 @@ export component HomePage inherits Rectangle {
                     }
                 }
 
+                if App.home-regional.length > 0 : VerticalLayout {
+                    spacing: 2px;
+                    RevealText { text: App.region-name == "Global" ? "Popular right now" : "Popular in " + App.region-name; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 280ms; }
+                    for t in App.home-regional : TrackRow { item: t; }
+                }
+
                 if App.home-trending.length > 0 : VerticalLayout {
                     spacing: 2px;
-                    SectionTitle { title: "Trending now"; action: "Search"; show-action: true; }
+                    RevealText { text: "Trending worldwide"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 300ms; }
                     for t in App.home-trending : TrackRow { item: t; }
                 }
 
                 if App.home-quick.length > 0 : VerticalLayout {
                     spacing: 8px;
-                    SectionTitle { title: "Quick picks"; action: "Shuffle"; show-action: true; }
-                    GridLayout {
-                        spacing: 8px;
-                        for t in App.home-quick : QuickCard { item: t; }
-                    }
+                    RevealText { text: "Quick picks"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 320ms; }
+                    for t in App.home-quick : QuickCard { item: t; }
                 }
 
                 VerticalLayout {
-                    spacing: 8px;
-                    SectionTitle { title: "Browse all"; action: ""; show-action: false; }
-                    ScrollView {
-                        min-width: 0px;
-                        width: 100%; height: 32px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            for g in App.genres : Chip { text: g; clicked => { App.navigate("search"); App.search(g); } }
+                    spacing: 10px;
+                    RevealText { text: "Browse all"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 360ms; }
+                    for row in (App.genres.length + 1) / 2 : HorizontalLayout {
+                        spacing: 10px;
+                        for col in 2 : Rectangle {
+                            horizontal-stretch: 1; height: 76px; border-radius: 12px;
+                            background: @linear-gradient(120deg, Theme.surface-2 0%, Theme.surface 100%);
+                            border-width: 1px; border-color: Theme.line;
+                            clip: true;
+                            if (row * 2 + col) < App.genres.length : Text {
+                                text: App.genres[row * 2 + col];
+                                color: Theme.text; font-size: (13.5px * Theme.font-scale); font-weight: 750;
+                                x: 12px; y: 12px; width: parent.width - 54px; height: 28px;
+                                vertical-alignment: center; overflow: elide;
+                                wrap: no-wrap;
+                            }
+                            if (row * 2 + col) < App.genres.length : Rectangle {
+                                width: 42px; height: 42px; border-radius: 10px;
+                                x: parent.width - 52px; y: parent.height - 50px;
+                                background: Math.mod(row * 2 + col, 3) == 0 ? Theme.accent : (Math.mod(row * 2 + col, 3) == 1 ? Theme.accent-2 : Theme.surface-3);
+                                Icon {
+                                    name: Math.mod(row * 2 + col, 4) == 0 ? "music" : (Math.mod(row * 2 + col, 4) == 1 ? "wave" : (Math.mod(row * 2 + col, 4) == 2 ? "sparkle" : "headphones"));
+                                    tint: Theme.bg; size: 20px;
+                                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                }
+                            }
+                            if (row * 2 + col) < App.genres.length : TouchArea {
+                                width: 100%; height: 100%;
+                                clicked => { App.navigate("search"); App.search(App.genres[row * 2 + col]); }
+                            }
                         }
                     }
                 }

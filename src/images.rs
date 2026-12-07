@@ -4,7 +4,30 @@ use image::{DynamicImage, GenericImageView};
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::OnceLock;
+
+static COVER_QUALITY: AtomicU8 = AtomicU8::new(1); // 0 standard, 1 high, 2 ultra
+static COVER_VIDEO: AtomicBool = AtomicBool::new(false);
+
+/// Called whenever the user changes artwork preferences in Settings.
+pub fn set_cover_prefs(quality: &str, mode: &str) {
+    let q = match quality {
+        "Standard" => 0,
+        "Ultra" => 2,
+        _ => 1,
+    };
+    COVER_QUALITY.store(q, Ordering::Relaxed);
+    COVER_VIDEO.store(mode == "Official video", Ordering::Relaxed);
+}
+
+fn cover_px() -> u32 {
+    match COVER_QUALITY.load(Ordering::Relaxed) {
+        0 => 480,
+        2 => 1600,
+        _ => 1024,
+    }
+}
 
 thread_local! {
     static IMAGE_CACHE: RefCell<HashMap<String, slint::Image>> = RefCell::new(HashMap::new());
@@ -45,7 +68,12 @@ pub fn ensure_artwork(track: &mut Track) {
     if !url.starts_with("http") {
         return;
     }
-    let path = paths::paths().art.join(format!("{}.jpg", hash_id(&track.id)));
+    let quality = COVER_QUALITY.load(Ordering::Relaxed);
+    let video = COVER_VIDEO.load(Ordering::Relaxed);
+    let suffix = format!("q{}{}", quality, if video { "v" } else { "" });
+    let path = paths::paths()
+        .art
+        .join(format!("{}-{}.jpg", hash_id(&track.id), suffix));
     if path.exists() {
         track.artwork_path = Some(path.to_string_lossy().to_string());
         if let Some(color) = image_accent(&path) {
@@ -53,22 +81,85 @@ pub fn ensure_artwork(track: &mut Track) {
         }
         return;
     }
-    match download_bytes(url) {
-        Ok(bytes) => match save_resized(&bytes, &path) {
-            Ok(()) => {
-                track.artwork_path = Some(path.to_string_lossy().to_string());
-                if let Some(color) = image_accent(&path) {
-                    track.accent = color;
-                }
+    // Try high-resolution variants first, then progressively smaller fallbacks.
+    // This is what keeps covers from silently failing on region-blocked or
+    // deleted CDN objects.
+    for candidate in artwork_candidates(url, &track.id, quality, video) {
+        let Ok(bytes) = download_bytes(&candidate) else { continue };
+        if save_resized_at(&bytes, &path, cover_px()).is_ok() {
+            track.artwork_path = Some(path.to_string_lossy().to_string());
+            if let Some(color) = image_accent(&path) {
+                track.accent = color;
             }
-            Err(_) => {
-                track.accent = accent_for(&track.id);
-            }
-        },
-        Err(_) => {
-            track.accent = accent_for(&track.id);
+            return;
         }
     }
+    // Absolute last resort: keep the accent-derived artwork so the UI still
+    // renders a stable, attractive cover instead of an empty square.
+    track.accent = accent_for(&track.id);
+}
+
+fn artwork_candidates(url: &str, id: &str, quality: u8, video: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let yt = video_id_from(id).or_else(|| youtube_id_from_url(url));
+    if video {
+        if let Some(v) = yt.as_ref() {
+            for q in ["maxresdefault", "sddefault", "hqdefault", "mqdefault", "default"] {
+                out.push(format!("https://i.ytimg.com/vi/{v}/{q}.jpg"));
+            }
+        }
+    }
+    // Apple Music / iTunes artwork: request a much larger raster than the
+    // 100x100 thumbnail that the chart API returns.
+    if let Some(base) = url.split("100x100bb").next() {
+        if base.len() != url.len() {
+            let edge = match quality {
+                0 => 600,
+                2 => 3000,
+                _ => 1400,
+            };
+            out.push(format!("{base}{edge}x{edge}bb.jpg"));
+            out.push(format!("{base}1200x1200bb.jpg"));
+            out.push(format!("{base}600x600bb.jpg"));
+            out.push(format!("{base}100x100bb.jpg"));
+        }
+    }
+    if let Some(v) = yt.as_ref() {
+        for q in ["maxresdefault", "sddefault", "hqdefault", "mqdefault", "default"] {
+            out.push(format!("https://i.ytimg.com/vi/{v}/{q}.jpg"));
+        }
+    }
+    if url.contains("soundcloud") {
+        out.push(url.replace("-large.", "-t500x500."));
+        out.push(url.replace("-large.", "-original."));
+    }
+    if url.contains("i.scdn.co") {
+        // Spotify CDN already serves a sized image; the URL itself is the
+        // canonical high-resolution asset.
+        out.push(url.to_string());
+    }
+    out.push(url.to_string());
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|u| seen.insert(u.clone()));
+    out
+}
+
+fn video_id_from(id: &str) -> Option<String> {
+    id.strip_prefix("yt:")
+        .map(|s| s.split(':').next().unwrap_or(s).to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn youtube_id_from_url(url: &str) -> Option<String> {
+    for marker in ["watch?v=", "youtu.be/", "/embed/", "/shorts/"] {
+        if let Some(rest) = url.split(marker).nth(1) {
+            let id = rest.split(['&', '?', '/']).next().unwrap_or("");
+            if id.len() >= 8 {
+                return Some(id.to_string());
+            }
+        }
+    }
+    None
 }
 
 pub fn save_embedded(bytes: &[u8], id: &str) -> Option<String> {
@@ -81,12 +172,16 @@ pub fn save_embedded(bytes: &[u8], id: &str) -> Option<String> {
 }
 
 fn save_resized(bytes: &[u8], path: &std::path::Path) -> anyhow::Result<()> {
+    save_resized_at(bytes, path, 640)
+}
+
+fn save_resized_at(bytes: &[u8], path: &std::path::Path, size: u32) -> anyhow::Result<()> {
     let img = image::load_from_memory(bytes)?;
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         anyhow::bail!("empty image");
     }
-    let thumb = img.thumbnail(640, 640);
+    let thumb = img.thumbnail(size, size);
     let rgb = thumb.to_rgb8();
     rgb.save(path)?;
     Ok(())
@@ -165,7 +260,7 @@ pub fn image_from_bytes(bytes: &[u8]) -> Option<slint::Image> {
 }
 
 pub fn to_slint_image(img: DynamicImage) -> slint::Image {
-    let thumb = img.thumbnail(640, 640).to_rgba8();
+    let thumb = img.thumbnail(1024, 1024).to_rgba8();
     let (w, h) = thumb.dimensions();
     let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
     for (i, px) in thumb.pixels().enumerate() {

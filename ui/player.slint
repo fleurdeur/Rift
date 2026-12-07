@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Icon } from "icons.slint";
 import { App } from "state.slint";
-import { IconButton, ProgressSlider, Cover, TextButton, Chip } from "widgets.slint";
+import { IconButton, ProgressSlider, Cover, TextButton, Chip, ToggleSwitch } from "widgets.slint";
 
 component VolumeSlider inherits Rectangle {
     in property <float> value: 0.8;
@@ -49,90 +49,145 @@ export component PlayerPage inherits Rectangle {
 
         if root.lyrics-mode == false : ScrollView {
             width: 100%; vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
-                padding-left: 20px; padding-right: 20px; padding-top: 6px; padding-bottom: 12px;
-                spacing: 12px;
+                padding-left: 20px; padding-right: 20px; padding-top: 2px; padding-bottom: 16px;
+                spacing: 14px;
 
+                // ArchiveTune-style artwork stage: floating, rounded, with a
+                // soft accent halo and a quiet reflection underneath.
                 Rectangle {
-                    height: Math.min(parent.width - 40px, 360px);
-                    border-radius: 8px;
-                    background: #00000042;
-                    clip: true;
-                    Cover { width: 100%; height: 100%; art: App.current.art; accent: App.current.accent; radius: 8px; icon-size: 68px; }
+                    height: Math.min(parent.width - 20px, 352px);
+                    background: transparent;
+                    Rectangle {
+                        width: parent.width * 0.86; height: parent.height * 0.86;
+                        x: parent.width * 0.07;
+                        y: parent.height * 0.16;
+                        border-radius: 26px;
+                        background: App.current.accent;
+                        opacity: 0.24;
+                    }
+                    Rectangle {
+                        width: parent.width; height: parent.height;
+                        border-radius: 20px;
+                        background: #00000040;
+                        clip: true;
+                        border-width: 1px;
+                        border-color: #ffffff24;
+                        Cover { width: 100%; height: 100%; art: App.current.art; accent: App.current.accent; radius: 20px; icon-size: 76px; }
+                    }
                 }
 
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 10px;
                     VerticalLayout {
-                        horizontal-stretch: 1; spacing: 2px;
-                        Text { text: App.current.title; color: Theme.text; font-size: (23px * Theme.font-scale); font-weight: 800; overflow: elide; }
-                        HorizontalLayout { spacing: 6px;
-                            Text { text: App.current.artist; color: Theme.text-sub; font-size: (13px * Theme.font-scale); overflow: elide; }
-                            if App.current.source == "Local" : Text { text: "LOSSLESS"; color: Theme.accent; font-size: (8px * Theme.font-scale); font-weight: 800; vertical-alignment: center; }
+                        horizontal-stretch: 1; spacing: 3px;
+                        Text { text: App.current.title; color: Theme.text; font-size: (25px * Theme.font-scale); font-weight: 800; overflow: elide; }
+                        Text { text: App.current.artist; color: App.current.accent; font-size: (14px * Theme.font-scale); font-weight: 700; overflow: elide; }
+                        HorizontalLayout {
+                            spacing: 7px;
+                            Rectangle {
+                                height: 24px; border-radius: 12px; background: #ffffff16;
+                                HorizontalLayout { padding-left: 9px; padding-right: 9px; spacing: 5px;
+                                    Icon { name: "wave"; tint: Theme.text-sub; size: 12px; }
+                                    Text { text: App.audio-quality + " · " + App.current.source; color: #ffffffb8; font-size: (9.5px * Theme.font-scale); font-weight: 650; vertical-alignment: center; }
+                                }
+                            }
+                            if App.current.source == "Local" : Rectangle {
+                                height: 24px; border-radius: 12px; background: #ffffff16;
+                                Text { text: "LOSSLESS"; color: Theme.accent; font-size: (9px * Theme.font-scale); font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                                width: 66px;
+                            }
                         }
                     }
-                    IconButton {
-                        icon: App.current-liked ? "heart" : "heart-outline";
-                        tint: App.current-liked ? Theme.accent : Theme.text;
-                        box: 42px; icon-size: 24px;
-                        clicked => { App.toggle-like(App.current.id); }
+                    Rectangle {
+                        width: 44px; height: 44px; border-radius: 22px; background: #ffffff18;
+                        Icon { name: App.current-liked ? "heart" : "heart-outline"; tint: App.current-liked ? Theme.accent : Theme.text; size: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        TouchArea { width: 100%; height: 100%; clicked => { App.toggle-like(App.current.id); } }
                     }
                 }
 
-                VerticalLayout { spacing: 1px;
+                VerticalLayout { spacing: 2px;
                     ProgressSlider { position: App.position; duration: App.duration; }
                     HorizontalLayout {
-                        Text { text: App.position-label; color: #ffffffa8; font-size: (10px * Theme.font-scale); horizontal-stretch: 1; }
-                        Text { text: App.duration-label; color: #ffffffa8; font-size: (10px * Theme.font-scale); }
+                        Text { text: App.position-label; color: #ffffffa8; font-size: (10.5px * Theme.font-scale); horizontal-stretch: 1; }
+                        Text { text: App.duration-label; color: #ffffffa8; font-size: (10.5px * Theme.font-scale); }
+                    }
+                }
+
+                if App.current.is-clip : Rectangle {
+                    height: 86px; border-radius: 14px; background: #ffffff10;
+                    border-width: 1px; border-color: #ffffff1e;
+                    VerticalLayout {
+                        padding-left: 12px; padding-right: 10px; padding-top: 8px; padding-bottom: 8px;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Icon { name: "wave"; tint: Theme.accent; size: 16px; }
+                            Text { text: "CLIP EDITOR"; color: Theme.text; font-size: (10px * Theme.font-scale); font-weight: 800; letter-spacing: 1px; horizontal-stretch: 1; vertical-alignment: center; }
+                            ToggleSwitch { checked: App.current-clip-loop; toggled(v) => { App.toggle-clip-loop(); } }
+                            Text { text: "Loop"; color: Theme.text-sub; font-size: (9.5px * Theme.font-scale); vertical-alignment: center; }
+                        }
+                        Text { text: "Use the playhead to trim the start and silent tail. Playback and loops stay inside these bounds."; color: #ffffffa8; font-size: (9.5px * Theme.font-scale); }
+                        HorizontalLayout { spacing: 8px;
+                            TextButton { text: "Set start at " + App.position-label; compact: true; clicked => { App.set-clip-start(); } }
+                            TextButton { text: "Set end at " + App.position-label; compact: true; primary: true; clicked => { App.set-clip-end(); } }
+                        }
                     }
                 }
 
                 if App.visualizer-on && App.spectrum.length > 0 : Rectangle {
-                    height: 42px; background: transparent;
+                    height: 44px; background: transparent;
                     HorizontalLayout {
                         alignment: space-between;
+                        cross-axis-alignment: center;
                         for v in App.spectrum : Rectangle {
                             width: 3px; border-radius: 2px;
-                            height: Math.max(3px, v * 40px);
-                            background: #ffffffb8;
-                            y: parent.height - self.height;
+                            height: Math.max(4px, v * 42px);
+                            background: @linear-gradient(0deg, Theme.accent 0%, #ffffffb8 100%);
+                            opacity: 0.8;
                         }
                     }
                 }
 
                 HorizontalLayout {
                     alignment: space-between;
-                    padding-left: 4px; padding-right: 4px;
-                    IconButton { icon: "shuffle"; tint: App.shuffle ? Theme.accent : #ffffffcc; clicked => { App.toggle-shuffle(); } }
-                    IconButton { icon: "prev"; tint: Theme.text; icon-size: 30px; box: 48px; clicked => { App.previous-track(); } }
+                    padding-left: 6px; padding-right: 6px;
+                    IconButton { icon: "shuffle"; tint: App.shuffle ? Theme.accent : #ffffffb8; box: 46px; clicked => { App.toggle-shuffle(); } }
+                    IconButton { icon: "prev"; tint: Theme.text; icon-size: 34px; box: 54px; clicked => { App.previous-track(); } }
                     Rectangle {
-                        width: 68px; height: 68px; border-radius: 34px;
-                        background: #ffffff;
-                        Icon { name: App.loading ? "timer" : (App.playing ? "pause" : "play"); tint: #000000; size: 32px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        width: 78px; height: 78px; border-radius: 39px;
+                        background: Theme.accent;
+                        Icon { name: App.loading ? "timer" : (App.playing ? "pause" : "play"); tint: Theme.bg; size: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                         TouchArea { width: 100%; height: 100%; clicked => { App.toggle-play(); } }
                     }
-                    IconButton { icon: "next"; tint: Theme.text; icon-size: 30px; box: 48px; clicked => { App.next-track(); } }
-                    IconButton { icon: App.repeat == 2 ? "repeat-one" : "repeat"; tint: App.repeat > 0 ? Theme.accent : #ffffffcc; clicked => { App.cycle-repeat(); } }
+                    IconButton { icon: "next"; tint: Theme.text; icon-size: 34px; box: 54px; clicked => { App.next-track(); } }
+                    IconButton { icon: App.repeat == 2 ? "repeat-one" : "repeat"; tint: App.repeat > 0 ? Theme.accent : #ffffffb8; box: 46px; clicked => { App.cycle-repeat(); } }
                 }
 
-                HorizontalLayout {
-                    alignment: space-around;
-                    IconButton { icon: "lyrics"; tint: #ffffffcc; clicked => { App.open-lyrics(); } }
-                    IconButton { icon: "eq"; tint: #ffffffcc; clicked => { App.navigate("eq"); } }
-                    IconButton { icon: "visualizer"; tint: App.visualizer-on ? Theme.accent : #ffffffcc; clicked => { App.visualizer-on = !App.visualizer-on; App.save-settings(); } }
-                    IconButton { icon: "timer"; tint: App.sleep-minutes > 0 ? Theme.accent : #ffffffcc; clicked => { App.navigate("sleep"); } }
-                    IconButton { icon: "queue"; tint: #ffffffcc; clicked => { App.navigate("queue"); } }
+                // Floating action toolbar, like ArchiveTune's player dock.
+                Rectangle {
+                    height: 58px; border-radius: 29px; background: #ffffff14;
+                    HorizontalLayout {
+                        alignment: space-around;
+                        padding-left: 12px; padding-right: 12px;
+                        IconButton { icon: "queue"; tint: Theme.text; box: 38px; clicked => { App.navigate("queue"); } }
+                        IconButton { icon: "lyrics"; tint: App.lyrics.length > 0 ? Theme.accent : Theme.text; box: 38px; clicked => { App.open-lyrics(); } }
+                        IconButton { icon: "eq"; tint: Theme.text; box: 38px; clicked => { App.navigate("eq"); } }
+                        IconButton { icon: "timer"; tint: App.sleep-minutes > 0 ? Theme.accent : Theme.text; box: 38px; clicked => { App.navigate("sleep"); } }
+                        IconButton { icon: "more-horizontal"; tint: Theme.text; box: 38px; clicked => { App.queue-add(App.current.id); } }
+                    }
                 }
 
                 HorizontalLayout {
                     spacing: 10px;
                     Icon { name: "volume"; tint: #ffffffa8; size: 17px; }
                     VolumeSlider { value: App.volume; }
-                    Text { text: Math.round(App.volume * 100) + "%"; color: #ffffffa8; font-size: (10px * Theme.font-scale); width: 32px; horizontal-alignment: end; vertical-alignment: center; }
+                    Text { text: Math.round(App.volume * 100) + "%"; color: #ffffffa8; font-size: (10px * Theme.font-scale); width: 34px; horizontal-alignment: end; vertical-alignment: center; }
                 }
 
                 if App.sleep-minutes > 0 : Rectangle {
-                    height: 32px; border-radius: 16px; background: #ffffff18;
+                    height: 34px; border-radius: 17px; background: #ffffff12;
                     HorizontalLayout { padding-left: 12px; padding-right: 12px; spacing: 8px;
                         Icon { name: "timer"; tint: Theme.accent; size: 14px; }
                         Text { text: "Sleep timer · " + App.sleep-label; color: #ffffffcc; font-size: (10.5px * Theme.font-scale); horizontal-stretch: 1; vertical-alignment: center; }
@@ -141,55 +196,129 @@ export component PlayerPage inherits Rectangle {
                     TouchArea { width: 100%; height: 100%; clicked => { App.set-sleep(0); } }
                 }
 
-                Rectangle { height: 4px; }
+                Rectangle { height: 2px; }
             }
         }
 
         if root.lyrics-mode : VerticalLayout {
-            padding-left: 20px; padding-right: 20px; padding-bottom: 18px;
-            spacing: 8px;
+            padding-left: 20px; padding-right: 20px; padding-bottom: 14px;
+            spacing: 10px;
 
+            // Apple Music / ArchiveTune style header: small art, big title,
+            // source and sync controls floating on the artwork gradient.
             HorizontalLayout {
-                spacing: 8px; alignment: center;
-                Text { text: App.current.title; color: Theme.text; font-size: (17px * Theme.font-scale); font-weight: 800; horizontal-stretch: 1; overflow: elide; }
-                IconButton { icon: App.current-liked ? "heart" : "heart-outline"; tint: App.current-liked ? Theme.accent : Theme.text; icon-size: 20px; box: 34px; clicked => { App.toggle-like(App.current.id); } }
+                spacing: 11px; alignment: center;
+                Rectangle {
+                    width: 54px; height: 54px; border-radius: 9px; clip: true;
+                    background: @linear-gradient(135deg, App.current.accent 0%, Theme.surface-2 100%);
+                    Cover { width: 100%; height: 100%; art: App.current.art; accent: App.current.accent; radius: 9px; icon-size: 20px; }
+                }
+                VerticalLayout { horizontal-stretch: 1; spacing: 2px; alignment: center;
+                    Text { text: App.current.title; color: Theme.text; font-size: (19px * Theme.font-scale); font-weight: 800; overflow: elide; }
+                    Text { text: App.current.artist; color: Theme.text-sub; font-size: (12.5px * Theme.font-scale); overflow: elide; }
+                }
+                IconButton { icon: App.current-liked ? "heart" : "heart-outline"; tint: App.current-liked ? Theme.accent : Theme.text; icon-size: 21px; box: 36px; clicked => { App.toggle-like(App.current.id); } }
             }
 
             HorizontalLayout {
                 spacing: 6px; alignment: center;
+                Chip {
+                    text: App.lyrics-source == "" ? "Synced lyrics" : App.lyrics-source;
+                    selected: true;
+                    clicked => { }
+                }
                 Chip { text: "−0.5s"; clicked => { App.nudge-lyrics(-500); } }
-                Chip { text: App.lyrics-source == "" ? "Lyrics" : App.lyrics-source; selected: true; clicked => { } }
                 Chip { text: "+0.5s"; clicked => { App.nudge-lyrics(500); } }
-                Text { text: App.lyrics.length + " lines"; color: Theme.text-faint; font-size: (10px * Theme.font-scale); horizontal-stretch: 1; horizontal-alignment: end; vertical-alignment: center; }
+                Text { text: App.lyrics.length + " lines"; color: Theme.text-faint; font-size: (9.5px * Theme.font-scale); horizontal-stretch: 1; horizontal-alignment: end; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                spacing: 6px; alignment: center;
+                Text { text: "ANIMATION"; color: Theme.text-faint; font-size: (8px * Theme.font-scale); font-weight: 800; letter-spacing: 1.2px; vertical-alignment: center; }
+                Chip {
+                    text: App.lyrics-animation;
+                    selected: true;
+                    clicked => {
+                        App.set-lyrics-animation(
+                            App.lyrics-animation == "Apple Music" ? "Karaoke" :
+                            App.lyrics-animation == "Karaoke" ? "Slide" :
+                            App.lyrics-animation == "Slide" ? "Fade" :
+                            App.lyrics-animation == "Fade" ? "Minimal" : "Apple Music"
+                        );
+                    }
+                }
+                Text { text: "Tap to cycle · more in Settings"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
             }
 
             if App.lyrics.length == 0 : VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                spacing: 10px;
-                Icon { name: "lyrics"; tint: Theme.accent; size: 36px; }
-                Text { text: "No synced lyrics"; color: Theme.text; font-size: (16px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
-                Text { text: "Rift tries your local .lrc file, LRCLIB, lyrics.ovh and NetEase in order."; color: Theme.text-sub; font-size: (11px * Theme.font-scale); horizontal-alignment: center; wrap: word-wrap; }
+                spacing: 12px;
+                Rectangle {
+                    width: 78px; height: 78px; border-radius: 39px;
+                    background: #ffffff12;
+                    Icon { name: "lyrics"; tint: Theme.accent; size: 34px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                }
+                Text { text: "No synced lyrics yet"; color: Theme.text; font-size: (18px * Theme.font-scale); font-weight: 800; horizontal-alignment: center; }
+                Text { text: "Rift checks your local .lrc, LRCLIB, lyrics.ovh and NetEase automatically. Some tracks only have plain lyrics."; color: Theme.text-sub; font-size: (11.5px * Theme.font-scale); horizontal-alignment: center; wrap: word-wrap; }
                 TextButton { text: "Find lyrics"; primary: true; clicked => { App.load-lyrics(); } }
             }
 
             if App.lyrics.length > 0 : ScrollView {
-                width: 100%; vertical-stretch: 1;
+                width: 100%; vertical-stretch: 1; min-height: 0px;
+                content-y: App.lyrics-scroll;
                 VerticalLayout {
-                    padding-top: 10px; padding-bottom: 30px;
-                    spacing: 5px;
+                    padding-top: 12px; padding-bottom: 120px;
+                    spacing: 3px;
                     for line in App.lyrics : Rectangle {
-                        height: Math.max(32px, line.active ? 54px : 38px);
+                        height: line.active ? 86px : 42px;
                         background: transparent;
+                        clip: true;
+                        animate height { duration: 260ms; easing: ease-out; }
+
+                        // Soft highlight capsule behind the active line.
+                        if line.active : Rectangle {
+                            x: -8px; width: parent.width + 16px; height: 78px; y: 4px;
+                            border-radius: 14px; background: #ffffff0d;
+                            opacity: 0.9;
+                            animate opacity { duration: 240ms; }
+                        }
+
                         Text {
                             text: line.text;
-                            color: line.active ? Theme.text : Theme.text-sub;
-                            font-size: line.active ? (23px * Theme.font-scale) : (17px * Theme.font-scale);
-                            font-weight: line.active ? 800 : 600;
+                            x: (line.active ? 0px : (App.lyrics-animation == "Slide" ? 16px : 0px));
+                            width: parent.width;
+                            color: line.active
+                                ? (App.lyrics-animation == "Minimal" ? Theme.accent : Theme.text)
+                                : (App.lyrics-animation == "Minimal" ? #ffffff55 : Theme.text-sub);
+                            font-size: line.active
+                                ? (App.lyrics-animation == "Minimal" ? (20px * Theme.font-scale) : (27px * Theme.font-scale))
+                                : (15px * Theme.font-scale);
+                            font-weight: line.active ? 800 : 550;
+                            letter-spacing: line.active ? 0.1px : 0px;
                             wrap: word-wrap;
                             vertical-alignment: center;
-                            animate color { duration: 220ms; }
-                            animate font-size { duration: 220ms; }
+                            opacity: line.active ? 1 : (App.lyrics-animation == "Minimal" ? 0.42 : 0.58);
+                            animate color { duration: 300ms; }
+                            animate font-size { duration: 300ms; easing: ease-out; }
+                            animate x { duration: 280ms; easing: ease-out; }
+                            animate opacity { duration: 260ms; }
+                        }
+
+                        if line.active && App.lyrics-animation == "Karaoke" : Rectangle {
+                            y: 72px; height: 3px; border-radius: 2px;
+                            background: #ffffff28;
+                            width: parent.width;
+                            Rectangle {
+                                width: parent.width * App.lyrics-progress;
+                                height: 3px; border-radius: 2px; background: Theme.accent;
+                                animate width { duration: 120ms; }
+                            }
+                        }
+                        if line.active && App.lyrics-animation != "Karaoke" : Rectangle {
+                            y: 70px; width: 34px; height: 3px; border-radius: 2px;
+                            background: Theme.accent;
+                            animate width { duration: 220ms; }
                         }
                         TouchArea { width: 100%; height: 100%; clicked => { App.seek-lyric(line.time); } }
                     }

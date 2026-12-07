@@ -1,0 +1,102 @@
+import { Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Icon } from "icons.slint";
+import { App } from "state.slint";
+import { IconButton, SettingRow, Chip } from "widgets.slint";
+
+component SectionCard inherits Rectangle {
+    in property <string> title: "";
+    width: 100%;
+    min-width: 0px;
+    background: Theme.surface;
+    border-radius: 8px;
+    VerticalLayout {
+        min-width: 0px;
+        padding: 12px;
+        spacing: 8px;
+        Text { text: root.title; color: Theme.text-sub; font-size: (11px * Theme.font-scale); font-weight: 700; letter-spacing: 0.6px; }
+        @children
+    }
+}
+
+export component MediaPage inherits Rectangle {
+    width: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
+    background: Theme.bg;
+
+    VerticalLayout {
+        spacing: 0;
+        Rectangle {
+            height: 60px; background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 16px; spacing: 6px;
+                IconButton { icon: "back"; tint: Theme.text; clicked => { App.navigate("settings"); } }
+                Text { text: "Artwork & lyrics"; color: Theme.text; font-size: (22px * Theme.font-scale); font-weight: 800; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            }
+        }
+
+        ScrollView {
+            min-width: 0px; width: 100%;
+            vertical-stretch: 1; min-height: 0px;
+            VerticalLayout {
+                padding-left: 16px; padding-right: 16px; padding-top: 4px; padding-bottom: 24px;
+                spacing: 14px;
+
+                SectionCard { title: "ARTWORK";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { horizontal-stretch: 1; spacing: 1px; alignment: center;
+                            Text { text: "Cover resolution"; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 600; }
+                            Text { text: "Higher looks sharper but uses more data"; color: Theme.text-sub; font-size: (10.5px * Theme.font-scale); overflow: elide; }
+                        }
+                        for q in ["Standard", "High", "Ultra"] : Chip { text: q; selected: App.cover-quality == q; clicked => { App.set-cover-quality(q); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { horizontal-stretch: 1; spacing: 1px; alignment: center;
+                            Text { text: "Cover source"; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 600; }
+                            Text { text: "Video frame uses the official music video when available"; color: Theme.text-sub; font-size: (10.5px * Theme.font-scale); overflow: elide; }
+                        }
+                        for m in ["Album art", "Official video"] : Chip { text: m; selected: App.cover-mode == m; clicked => { App.set-cover-mode(m); } }
+                    }
+                    SettingRow { title: "Repair missing covers"; subtitle: "Re-download artwork with layered fallbacks"; icon: "album"; clicked => { App.refresh-home(); } }
+                }
+
+                SectionCard { title: "LYRICS";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { horizontal-stretch: 1; spacing: 1px; alignment: center;
+                            Text { text: "Animation style"; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 600; }
+                            Text { text: "Apple Music focus, karaoke progress, slide, fade or minimal"; color: Theme.text-sub; font-size: (10.5px * Theme.font-scale); overflow: elide; }
+                        }
+                    }
+                    HorizontalLayout { spacing: 6px;
+                        for m in ["Apple Music", "Karaoke", "Slide"] : Chip {
+                            text: m; selected: App.lyrics-animation == m;
+                            clicked => { App.set-lyrics-animation(m); }
+                        }
+                    }
+                    HorizontalLayout { spacing: 6px;
+                        for m in ["Fade", "Minimal"] : Chip {
+                            text: m; selected: App.lyrics-animation == m;
+                            clicked => { App.set-lyrics-animation(m); }
+                        }
+                    }
+                    SettingRow { title: "Sync offset"; subtitle: "Fine-tune with −0.5s / +0.5s in the lyrics screen"; icon: "lyrics"; clicked => { App.open-lyrics(); } }
+                }
+
+                SectionCard { title: "CLIPS & SHARING";
+                    SettingRow { title: "Open my clips"; subtitle: "TikTok sounds, shared audio and short edits"; icon: "wave"; clicked => { App.navigate("clips"); } }
+                    Text { text: "Share a TikTok or short-video link to Rift from the share sheet. Rift resolves the original sound, saves it offline and trims the silent tail automatically. Shared audio files from Photos or Files are copied into the clips library."; color: Theme.text-sub; font-size: (11px * Theme.font-scale); wrap: word-wrap; }
+                }
+
+                SectionCard { title: "SOURCES & FALLBACKS";
+                    Text { text: "LRCLIB synced first, then local .lrc, lyrics.ovh and NetEase plain/synced catalogues. Artwork tries the highest CDN variant, then progressively smaller fallbacks. Playback resolves YouTube without an account, then falls back to public Piped/Invidious mirrors."; color: Theme.text-sub; font-size: (11px * Theme.font-scale); wrap: word-wrap; }
+                }
+
+                Rectangle { height: 4px; }
+            }
+        }
+    }
+}

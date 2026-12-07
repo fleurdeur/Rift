@@ -12,6 +12,8 @@ export struct TrackItem {
     liked: bool,
     source: string,
     subtitle: string,
+    is-clip: bool,
+    clip-loop: bool,
 }
 
 export struct PlaylistItem {
@@ -63,6 +65,7 @@ export global App {
     in-out property <[TrackItem]> home-recent;
     in-out property <[TrackItem]> home-made;
     in-out property <[TrackItem]> home-trending;
+    in-out property <[TrackItem]> home-regional;
     in-out property <[TrackItem]> home-quick;
     in-out property <[TrackItem]> search-results;
     in-out property <[TrackItem]> library-tracks;
@@ -76,6 +79,26 @@ export global App {
     in-out property <[string]> genres;
     in-out property <[LyricLine]> lyrics;
     in-out property <[float]> eq-gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in-out property <[float]> eq-freqs: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    in-out property <[float]> eq-q: [1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25];
+    in-out property <[float]> eq-x: [0, 0.111, 0.222, 0.333, 0.444, 0.555, 0.667, 0.778, 0.889, 1];
+    in-out property <[string]> eq-freq-labels: ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+    in-out property <[int]> eq-types: [1, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    in-out property <[string]> eq-type-labels: ["LSHELF", "PEAK", "PEAK", "PEAK", "PEAK", "PEAK", "PEAK", "PEAK", "PEAK", "HSHELF"];
+    in-out property <bool> eq-on: true;
+    in-out property <string> eq-view: "Parametric";
+    in-out property <int> eq-selected: 0;
+    in-out property <string> eq-search: "";
+    in-out property <[string]> eq-results;
+    in-out property <int> recap-minutes: 0;
+    in-out property <int> recap-plays: 0;
+    in-out property <int> recap-tracks: 0;
+    in-out property <int> recap-artists: 0;
+    in-out property <[TrackItem]> recap-top-tracks;
+    in-out property <[string]> recap-top-artists;
+    in-out property <float> preamp: 0;
+    in-out property <string> eq-curve: "";
+    in-out property <string> eq-fill: "";
     in-out property <[string]> eq-presets;
     in-out property <int> eq-preset: 0;
 
@@ -144,6 +167,16 @@ export global App {
     in-out property <bool> loading-home: false;
     in-out property <bool> offline: false;
     in-out property <string> account-name: "Listener";
+    in-out property <string> account-initial: "R";
+    in-out property <string> region-name: "Global";
+    in-out property <string> cover-quality: "High";
+    in-out property <string> cover-mode: "Album art";
+    in-out property <string> lyrics-animation: "Apple Music";
+    in-out property <length> lyrics-scroll: 0px;
+    in-out property <float> lyrics-progress: 0;
+    in-out property <bool> current-clip-loop: false;
+    in-out property <string> greeting: "Good evening";
+    in-out property <string> greeting-sub: "Have a nice day";
     in-out property <string> account-sub: "Local profile";
     in-out property <string> library-filter: "all";
     in-out property <string> import-url: "";
@@ -201,6 +234,20 @@ export global App {
     callback set-import-url(string);
     callback set-import-source(string);
     callback set-eq(int, float);
+    callback eq-drag(float, float);
+    callback set-eq-freq(int, float);
+    callback set-eq-q(int, float);
+    callback set-eq-type(int, int);
+    callback set-eq-search(string);
+    callback apply-autoeq(int);
+    callback set-clip-start();
+    callback set-clip-end();
+    callback toggle-clip-loop();
+    callback toggle-eq();
+    callback set-preamp(float);
+    callback set-cover-quality(string);
+    callback set-cover-mode(string);
+    callback set-lyrics-animation(string);
     callback apply-preset(int);
     callback set-speed(float);
     callback set-pitch(float);

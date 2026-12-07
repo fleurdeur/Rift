@@ -6,7 +6,7 @@ use lofty::tag::Accessor;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const AUDIO_EXTS: [&str; 7] = ["mp3", "flac", "m4a", "aac", "wav", "ogg", "oga"];
+const AUDIO_EXTS: [&str; 10] = ["mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "aiff", "aif"];
 
 pub fn scan_all(core: &mut crate::model::Core) {
     let mut found: Vec<Track> = Vec::new();
@@ -53,10 +53,10 @@ fn scan_dir(dir: &Path, depth: usize, out: &mut Vec<Track>, max_depth: usize) {
             continue;
         }
         if path.is_dir() {
-            if name.eq_ignore_ascii_case("Android/data")
-                || name.eq_ignore_ascii_case("WhatsApp")
-                || name.eq_ignore_ascii_case("Telegram")
-            {
+            // The skip-list must match every path component, not a joined
+            // fragment such as "Android/data", or it never filters anything.
+            let lower = name.to_ascii_lowercase();
+            if lower == "android" || lower == "data" || lower == "whatsapp" || lower == "telegram" {
                 continue;
             }
             scan_dir(&path, depth + 1, out, max_depth);

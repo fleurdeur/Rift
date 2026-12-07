@@ -11,10 +11,10 @@ export component IconButton inherits Rectangle {
     in property <bool> active: false;
     width: box; height: box;
     border-radius: box / 2;
-    background: active ? Theme.accent : fill;
+    background: active ? Theme.accent : (btn-touch.has-hover ? Theme.surface-2 : fill);
     animate background { duration: 160ms; }
     Icon { name: root.icon; tint: root.active ? #ffffff : root.tint; size: root.icon-size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-    TouchArea { width: 100%; height: 100%; clicked => { root.clicked(); } }
+    btn-touch := TouchArea { width: 100%; height: 100%; clicked => { root.clicked(); } }
     callback clicked();
 }
 
@@ -69,6 +69,7 @@ export component Chip inherits Rectangle {
             font-weight: 650;
             horizontal-alignment: center;
             vertical-alignment: center;
+            animate color { duration: 180ms; }
         }
     }
     TouchArea { width: 100%; height: 100%; clicked => { root.clicked(); } }
@@ -79,10 +80,17 @@ export component SectionTitle inherits HorizontalLayout {
     in property <string> title: "Section";
     in property <string> action: "See all";
     in property <bool> show-action: true;
+    property <bool> entered: false;
     height: 34px;
     alignment: space-between;
+    opacity: entered ? 1 : 0;
+    animate opacity { duration: 420ms; easing: ease-out; }
+    Timer { interval: 120ms; running: !root.entered; triggered => { root.entered = true; } }
     Text { text: root.title; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; vertical-alignment: center; }
-    Text { text: root.action; visible: root.show-action; color: Theme.text-sub; font-size: (11px * Theme.font-scale); font-weight: 700; vertical-alignment: center; }
+    HorizontalLayout { spacing: 2px; visible: root.show-action; alignment: end;
+        Text { text: root.action; color: Theme.text-sub; font-size: (11px * Theme.font-scale); font-weight: 700; vertical-alignment: center; }
+        Icon { name: "chevron-right"; tint: Theme.text-sub; size: 13px; }
+    }
 }
 
 export component Cover inherits Rectangle {
@@ -93,7 +101,7 @@ export component Cover inherits Rectangle {
     clip: true;
     border-radius: radius;
     background: @linear-gradient(135deg, accent 0%, #171717 100%);
-    Image { source: root.art; width: 100%; height: 100%; image-fit: cover; }
+    Image { source: root.art; width: 100%; height: 100%; image-fit: cover; opacity: root.art.width > 0 ? 1 : 0; animate opacity { duration: 350ms; easing: ease-out; } }
     Icon { visible: root.art.width == 0; name: "music"; tint: #ffffffb8; size: root.icon-size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
 }
 
@@ -113,22 +121,24 @@ export component TrackRow inherits Rectangle {
     in property <bool> highlight: false;
     width: 100%;
     min-width: 0px;
-    height: 64px;
-    border-radius: 8px;
-    background: highlight ? Theme.surface-2 : transparent;
+    height: 74px;
+    border-radius: 10px;
+    background: highlight ? Theme.surface-3 : Theme.surface;
+    border-width: 1px;
+    border-color: highlight ? Theme.accent : Theme.line;
     animate background { duration: 140ms; }
     HorizontalLayout {
-        padding-left: 4px; padding-right: 4px;
+        padding-left: 9px; padding-right: 5px;
         spacing: 12px;
         min-width: 0px;
         if root.show-index : Text { text: root.index + 1; color: Theme.text-faint; font-size: (12px * Theme.font-scale); width: 20px; vertical-alignment: center; }
-        if root.show-art : Cover { art: root.item.art; accent: root.item.accent; width: 48px; height: 48px; radius: 5px; icon-size: 20px; }
+        if root.show-art : Cover { art: root.item.art; accent: root.item.accent; width: 52px; height: 52px; radius: 7px; icon-size: 21px; }
         VerticalLayout {
             spacing: 2px;
             horizontal-stretch: 1;
             min-width: 0px;
-            Text { text: root.item.title; color: root.highlight ? Theme.accent : Theme.text; font-size: (14px * Theme.font-scale); font-weight: 600; overflow: elide; min-width: 0px; width: 100%; }
-            Text { text: root.item.artist; color: Theme.text-sub; font-size: (11.5px * Theme.font-scale); overflow: elide; min-width: 0px; width: 100%; }
+            Text { text: root.item.title; color: root.highlight ? Theme.accent : Theme.text; font-size: (14.5px * Theme.font-scale); font-weight: 650; overflow: elide; min-width: 0px; width: 100%; }
+            Text { text: root.item.artist; color: Theme.text-sub; font-size: (12px * Theme.font-scale); overflow: elide; min-width: 0px; width: 100%; }
         }
         IconButton {
             icon: root.item.liked ? "heart" : "heart-outline";
@@ -150,16 +160,30 @@ export component TrackRow inherits Rectangle {
 export component TrackCard inherits Rectangle {
     in property <TrackItem> item;
     in property <length> card-width: 148px;
+    property <bool> hover: touch.has-hover;
     width: card-width;
     height: card-width + 62px;
-    background: transparent;
+    background: hover ? Theme.surface-2 : transparent;
+    border-radius: 8px;
+    animate background { duration: 180ms; }
     VerticalLayout {
         spacing: 7px;
-        Cover { art: root.item.art; accent: root.item.accent; width: root.card-width; height: root.card-width; radius: 7px; icon-size: 32px; }
+        Rectangle {
+            width: root.card-width; height: root.card-width;
+            background: transparent;
+            Cover { art: root.item.art; accent: root.item.accent; width: 100%; height: 100%; radius: 7px; icon-size: 32px; }
+            PlayBadge {
+                width: 40px; height: 40px;
+                opacity: touch.has-hover ? 1 : 0;
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - 8px;
+                animate opacity { duration: 160ms; }
+            }
+        }
         Text { text: root.item.title; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 650; overflow: elide; min-width: 0px; width: 100%; }
         Text { text: root.item.artist; color: Theme.text-sub; font-size: (11px * Theme.font-scale); overflow: elide; min-width: 0px; width: 100%; }
     }
-    TouchArea { width: 100%; height: 100%; clicked => { App.play-id(root.item.id); } }
+    touch := TouchArea { width: 100%; height: 100%; clicked => { App.play-id(root.item.id); } }
 }
 
 export component QuickCard inherits Rectangle {
@@ -187,13 +211,14 @@ export component QuickTile inherits Rectangle {
     in property <color> accent: Theme.accent;
     height: 68px;
     border-radius: 8px;
-    background: Theme.surface-2;
+    background: tile-touch.has-hover ? Theme.surface-3 : Theme.surface-2;
     horizontal-stretch: 1;
+    animate background { duration: 170ms; }
     HorizontalLayout {
         padding-left: 8px; padding-right: 8px;
         spacing: 10px;
         Rectangle {
-
+           
             width: 48px; height: 48px; border-radius: 6px; background: root.accent;
             Icon { name: root.icon; tint: #000000; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
         }
@@ -203,7 +228,7 @@ export component QuickTile inherits Rectangle {
             Text { text: root.sub; color: Theme.text-sub; font-size: (10.5px * Theme.font-scale); overflow: elide; }
         }
     }
-    TouchArea { width: 100%; height: 100%; clicked => { if (root.target == "queue") { App.navigate("queue"); } else { App.navigate(root.target); } } }
+    tile-touch := TouchArea { width: 100%; height: 100%; clicked => { if (root.target == "queue") { App.navigate("queue"); } else { App.navigate(root.target); } } }
 }
 
 export component VerticalFader inherits Rectangle {
@@ -261,41 +286,62 @@ export component ProgressSlider inherits Rectangle {
 }
 
 export component MiniPlayer inherits Rectangle {
-    height: 58px;
-    background: Theme.surface;
-    border-radius: 6px;
+    height: 64px;
+    background: @linear-gradient(120deg, Theme.surface-2 0%, Theme.surface 100%);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.line;
     clip: true;
     property <float> progress: App.duration > 0 ? Math.min(1, App.position / App.duration) : 0;
-    Rectangle { width: parent.width * progress; height: 2px; background: Theme.accent; y: parent.height - self.height; }
+    // Ambient accent wash behind the artwork.
+    Rectangle { x: -18px; y: -20px; width: 150px; height: 110px; border-radius: 55px; background: App.current.accent; opacity: 0.18; }
+    Rectangle { width: parent.width * progress; height: 3px; background: Theme.accent; y: parent.height - self.height; }
     HorizontalLayout {
-        padding-left: 7px; padding-right: 6px;
-        spacing: 10px;
-        Cover { art: App.current.art; accent: App.current.accent; width: 44px; height: 44px; radius: 4px; icon-size: 17px; }
-        VerticalLayout {
-            horizontal-stretch: 1; spacing: 0px;
-            Text { text: App.current.title; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 650; overflow: elide; }
-            Text { text: App.loading ? "Loading…" : App.current.artist; color: App.loading ? Theme.accent : Theme.text-sub; font-size: (11px * Theme.font-scale); overflow: elide; }
+        padding-left: 9px; padding-right: 6px;
+        spacing: 11px;
+        Rectangle {
+            width: 46px; height: 46px; border-radius: 11px; clip: true;
+            background: App.current.accent;
+            Cover { art: App.current.art; accent: App.current.accent; width: 100%; height: 100%; radius: 11px; icon-size: 18px; }
         }
-        IconButton { icon: App.loading ? "timer" : (App.playing ? "pause" : "play"); tint: Theme.text; icon-size: 20px; box: 36px; clicked => { App.toggle-play(); } }
-        IconButton { icon: "next"; tint: Theme.text; icon-size: 20px; box: 34px; clicked => { App.next-track(); } }
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 1px;
+            Text { text: App.current.title; color: Theme.text; font-size: (13.5px * Theme.font-scale); font-weight: 700; overflow: elide; }
+            Text { text: App.loading ? "Preparing stream…" : App.current.artist; color: App.loading ? Theme.accent : Theme.text-sub; font-size: (11px * Theme.font-scale); overflow: elide; }
+        }
+        Rectangle {
+            width: 36px; height: 36px; border-radius: 18px; background: Theme.accent;
+            Icon { name: App.loading ? "timer" : (App.playing ? "pause" : "play"); tint: Theme.bg; size: 19px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+            TouchArea { width: 100%; height: 100%; clicked => { App.toggle-play(); } }
+        }
+        IconButton { icon: "next"; tint: Theme.text; icon-size: 21px; box: 34px; clicked => { App.next-track(); } }
     }
     TouchArea { width: 100%; height: 100%; clicked => { App.navigate("now-playing"); } }
 }
 
 export component BottomNav inherits Rectangle {
-    height: 62px;
-    background: Theme.nav;
+    height: 66px;
+    background: @linear-gradient(180deg, transparent 0%, Theme.nav 34%, Theme.nav 100%);
+    Rectangle { width: 100%; height: 1px; background: Theme.line; opacity: 0.45; }
     HorizontalLayout {
         alignment: space-around;
-        padding-left: 24px; padding-right: 24px; padding-top: 7px; padding-bottom: 5px;
+        padding-left: 22px; padding-right: 22px; padding-top: 8px; padding-bottom: 6px;
         for tab in [{ id: "home", icon: "home", label: "Home" }, { id: "search", icon: "search", label: "Search" }, { id: "library", icon: "library", label: "Your Library" }] : nav-item := Rectangle {
             width: 92px; height: 48px; background: transparent;
-            property <bool> active: App.view == tab.id || (tab.id == "library" && (App.view == "liked" || App.view == "local" || App.view == "albums" || App.view == "history" || App.view == "playlist" || App.view == "album" || App.view == "artist" || App.view == "queue" || App.view == "settings" || App.view == "themes"));
+            property <bool> active: App.view == tab.id || (tab.id == "library" && (App.view == "liked" || App.view == "local" || App.view == "albums" || App.view == "history" || App.view == "clips" || App.view == "playlist" || App.view == "album" || App.view == "artist" || App.view == "queue" || App.view == "settings" || App.view == "themes"));
+            Rectangle {
+                width: nav-item.active ? 54px : 0px; height: 30px; border-radius: 15px;
+                background: Theme.surface-2;
+                x: (parent.width - self.width) / 2; y: 0px;
+                animate width { duration: 220ms; easing: ease-out; }
+                animate opacity { duration: 220ms; }
+                opacity: nav-item.active ? 1 : 0;
+            }
             VerticalLayout {
                 alignment: center; spacing: 2px;
                 Rectangle {
-                    width: 30px; height: 26px; background: transparent;
-                    Icon { name: tab.icon; tint: nav-item.active ? Theme.text : Theme.text-faint; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    width: 100%; height: 26px; background: transparent;
+                    Icon { name: tab.icon; tint: nav-item.active ? Theme.accent : Theme.text-faint; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                 }
                 Text { text: tab.label; width: 100%; color: nav-item.active ? Theme.text : Theme.text-faint; font-size: (9.5px * Theme.font-scale); font-weight: nav-item.active ? 700 : 600; horizontal-alignment: center; }
             }
@@ -367,4 +413,21 @@ export component SettingRow inherits Rectangle {
     }
     TouchArea { width: 100%; height: 100%; clicked => { root.clicked(); } }
     callback clicked();
+}
+
+export component RevealText inherits Text {
+    in property <duration> delay: 0ms;
+    property <bool> entered: false;
+    opacity: entered ? 1 : 0;
+    animate opacity { duration: 520ms; easing: ease-out; }
+    Timer { interval: root.delay; running: !root.entered; triggered => { root.entered = true; } }
+}
+
+export component RevealBlock inherits Rectangle {
+    in property <duration> delay: 0ms;
+    property <bool> entered: false;
+    opacity: entered ? 1 : 0;
+    background: transparent;
+    animate opacity { duration: 460ms; easing: ease-out; }
+    Timer { interval: root.delay; running: !root.entered; triggered => { root.entered = true; } }
 }
