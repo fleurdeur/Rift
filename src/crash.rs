@@ -1,72 +1,42 @@
-use std::path::PathBuf;
-use std::sync::OnceLock;
+#[cfg(target_os = "android")]
+mod imp {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
 
-static CRASH_LOG: OnceLock<PathBuf> = OnceLock::new();
-
-fn crash_log_path() -> Option<PathBuf> {
-    Some(
-        CRASH_LOG
-            .get_or_init(|| crate::paths::paths().root.join("crash.log"))
-            .clone(),
-    )
-}
-
-/// Install a panic hook that records the message and location to crash.log so
-/// the next launch can surface what happened instead of dying silently.
-pub fn install() {
-    let path = crash_log_path();
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let msg = format!(
-            "{}\n--- location: {}\n--- backtrace disabled in release\n",
-            info,
-            info.location()
-                .map(|l| format!("{}:{}", l.file(), l.line()))
-                .unwrap_or_else(|| "unknown".into()),
-        );
-        if let Some(path) = path.as_ref() {
-            use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                let _ = writeln!(f, "[{}] {msg}", chrono_timestamp());
-            }
-        }
-        log::error!("panic: {msg}");
-        previous(info);
-    }));
-}
-
-/// Returns the last recorded crash, then archives it so it is shown only once.
-pub fn take_last_crash() -> Option<String> {
-    let path = crash_log_path()?;
-    let text = std::fs::read_to_string(&path).ok()?;
-    if text.trim().is_empty() {
-        return None;
+    fn crash_log_path() -> PathBuf {
+        crate::paths::root().join("last-crash.txt")
     }
-    let collect = |n: usize| {
-        text.lines()
-            .rev()
-            .take(n)
-            .map(|l| l.to_string())
-            .collect::<Vec<_>>()
-            .iter()
-            .rev()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    let last = collect(8);
-    let _ = std::fs::write(path, "");
-    Some(last)
+
+    pub fn install() {
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            // Panics inside the event loop may be caught by the platform; keep a
+            // record on disk so the next launch can surface it.
+            let path = crash_log_path();
+            if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+                let _ = writeln!(file, "{info}");
+            }
+            log::error!("panic: {info}");
+            default_hook(info);
+        }));
+    }
+
+    pub fn take_last_crash() -> Option<String> {
+        let path = crash_log_path();
+        let text = fs::read_to_string(&path).ok();
+        let _ = fs::remove_file(&path);
+        text
+    }
 }
 
-fn chrono_timestamp() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    format!("{secs}")
+#[cfg(not(target_os = "android"))]
+mod imp {
+    pub fn install() {}
+
+    pub fn take_last_crash() -> Option<String> {
+        None
+    }
 }
+
+pub use imp::*;

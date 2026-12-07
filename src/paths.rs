@@ -42,8 +42,14 @@ pub fn init_root() {
 }
 
 pub fn root() -> &'static Path {
+    // Never panic here: a fallback directory keeps a broken data-dir path from
+    // taking the whole app down at startup.
     init_root();
-    ROOT.get().expect("root")
+    ROOT.get_or_init(|| {
+        let fallback = std::env::temp_dir().join("riff-android");
+        let _ = std::fs::create_dir_all(&fallback);
+        fallback
+    })
 }
 
 pub fn paths() -> &'static Paths {

@@ -1,6 +1,6 @@
 [package]
 name = "riff"
-version = "1.0.3"
+version = "1.0.4"
 edition = "2021"
 license = "MIT"
 description = "Rift for Android — a native Rust music player for YouTube, SoundCloud and local audio"
@@ -18,10 +18,14 @@ required-features = ["desktop"]
 
 [features]
 default = []
+# The software platform only needs the renderer; the android backend (and with it
+# Skia, which ships no 32-bit binaries) is optional.
+# Needs no GPU and no C++ Skia build, so it links on 32-bit ABIs as well.
+android-software = ["slint/renderer-software", "i-slint-core/image-decoders", "i-slint-core/svg"]
 desktop = ["slint/backend-winit", "slint/renderer-winit-software"]
 
 [dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-software"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
@@ -40,6 +44,9 @@ env_logger = "0.11"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 ndk-context = "0.1"
+ndk = { version = "0.9", features = ["audio", "bitmap", "nativewindow"] }
+i-slint-core = { version = "1.19", default-features = false, features = ["std", "shared-parley"] }
+ndk-sys = "0.6"
 android-activity = { version = "0.6", features = ["native-activity"] }
 android_logger = "0.15"
 

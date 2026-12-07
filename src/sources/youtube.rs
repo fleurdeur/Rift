@@ -303,16 +303,12 @@ fn stream_info_player(video_id: &str, quality: &str) -> anyhow::Result<StreamInf
     let mut pool = if aac.is_empty() { candidates } else { aac };
     pool.sort_by_key(|c| c.0);
     let chosen = match quality {
-        "Low" => pool.first().cloned().unwrap_or_else(|| pool.last().cloned().unwrap()),
-        "High" => {
-            let target = 160_000u64;
-            pool.iter()
-                .min_by_key(|c| c.0.abs_diff(target))
-                .cloned()
-                .unwrap_or_else(|| pool.last().cloned().unwrap())
-        }
-        _ => pool.last().cloned().unwrap(),
-    };
+        "Low" => pool.first(),
+        "High" => pool.iter().min_by_key(|c| c.0.abs_diff(160_000u64)),
+        _ => pool.last(),
+    }
+    .cloned()
+    .ok_or_else(|| anyhow::anyhow!("No playable audio stream found"))?;
     Ok(StreamInfo {
         url: chosen.1,
         mime: chosen.2,
@@ -389,14 +385,12 @@ fn stream_info_public(video_id: &str, quality: &str) -> anyhow::Result<StreamInf
         let mut pool = if aac.is_empty() { candidates } else { aac };
         pool.sort_by_key(|c| c.0);
         let chosen = match quality {
-            "Low" => pool.first().cloned().unwrap_or_else(|| pool.last().cloned().unwrap()),
-            "High" => pool
-                .iter()
-                .min_by_key(|c| c.0.abs_diff(160_000))
-                .cloned()
-                .unwrap_or_else(|| pool.last().cloned().unwrap()),
-            _ => pool.last().cloned().unwrap(),
-        };
+            "Low" => pool.first(),
+            "High" => pool.iter().min_by_key(|c| c.0.abs_diff(160_000u64)),
+            _ => pool.last(),
+        }
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("No playable audio stream found"))?;
         return Ok(StreamInfo {
             url: chosen.1,
             mime: chosen.2,

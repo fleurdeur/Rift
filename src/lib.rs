@@ -11,6 +11,8 @@ pub mod library;
 pub mod lyrics;
 pub mod model;
 pub mod paths;
+#[cfg(target_os = "android")]
+pub mod platform_android;
 pub mod player;
 pub mod sources;
 pub mod theme_bundle;
@@ -25,20 +27,19 @@ pub fn run() -> anyhow::Result<()> {
 
 #[cfg(target_os = "android")]
 #[no_mangle]
-pub extern "C" fn android_main(app: slint::android::AndroidApp) {
+pub extern "C" fn android_main(app: android_activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
             .with_tag("Rift"),
     );
+    // `internal_data_path` is the app's private directory
+    // (/data/data/<package>/files), where the library JSON lives.
     if let Some(path) = app.internal_data_path() {
         paths::set_root(path);
     }
-    if let Err(e) = slint::android::init(app) {
+    // Software-rendered platform: works on every ABI without a GPU backend.
+    if let Err(e) = platform_android::run(app) {
         log::error!("Slint init failed: {e}");
-        return;
-    }
-    if let Err(e) = app::run() {
-        log::error!("Rift failed: {e:#}");
     }
 }
