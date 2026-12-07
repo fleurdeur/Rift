@@ -1,0 +1,611 @@
+import { Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Icon } from "icons.slint";
+import { App } from "state.slint";
+import { IconButton, VerticalFader, Chip, TextButton, ToggleSwitch, Cover } from "widgets.slint";
+
+component ValueSlider inherits Rectangle {
+    in property <string> label: "Value";
+    in-out property <float> value: 0;
+    in property <float> min: 0;
+    in property <float> max: 1;
+    in property <string> suffix: "";
+    in property <string> display: "";
+    height: 46px;
+    background: transparent;
+    property <float> frac: Math.max(0, Math.min(1, (value - min) / Math.max(0.0001, max - min)));
+    HorizontalLayout {
+        padding-left: 2px; padding-right: 2px;
+        spacing: 8px;
+        VerticalLayout { width: 94px; spacing: 0px; alignment: center;
+            Text { text: root.label; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 600; overflow: elide; }
+            Text { text: root.display == "" ? ((Math.round(value * 100) / 100) + root.suffix) : root.display; color: Theme.accent; font-size: (10px * Theme.font-scale); font-weight: 700; overflow: elide; }
+        }
+        Rectangle {
+            height: 22px; horizontal-stretch: 1; background: transparent;
+            Rectangle { width: 100%; height: 3px; border-radius: 2px; background: Theme.surface-3; y: 9px; }
+            Rectangle { width: parent.width * frac; height: 3px; border-radius: 2px; background: Theme.accent; y: 9px; }
+            Rectangle { x: Math.max(0, parent.width * frac - 6px); y: 3px; width: 12px; height: 12px; border-radius: 6px; background: #ffffff; }
+            TouchArea {
+                width: 100%; height: 100%;
+                clicked => { root.value = root.min + self.mouse-x / self.width * (root.max - root.min); root.changed(root.value); }
+                moved => { if (self.pressed) { root.value = root.min + self.mouse-x / self.width * (root.max - root.min); root.changed(root.value); } }
+            }
+        }
+    }
+    callback changed(float);
+}
+
+component ToggleRow inherits Rectangle {
+    in property <string> title: "";
+    in property <string> subtitle: "";
+    in property <string> icon: "eq";
+    in property <bool> checked: false;
+    height: 58px;
+    background: Theme.surface-2;
+    border-radius: 8px;
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 10px;
+        Rectangle { width: 32px; height: 32px; border-radius: 8px; background: Theme.surface-3;
+            Icon { name: root.icon; tint: Theme.accent; size: 17px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+        }
+        VerticalLayout { horizontal-stretch: 1; spacing: 1px; alignment: center;
+            Text { text: root.title; color: Theme.text; font-size: (13px * Theme.font-scale); font-weight: 650; }
+            Text { text: root.subtitle; color: Theme.text-sub; font-size: (10px * Theme.font-scale); overflow: elide; }
+        }
+        ToggleSwitch { checked: root.checked; toggled(v) => { root.toggled(v); } }
+    }
+    callback toggled(bool);
+}
+
+component GroupLabel inherits Text {
+    text: "";
+    color: Theme.text-sub;
+    font-size: (10px * Theme.font-scale);
+    font-weight: 800;
+    letter-spacing: 1.2px;
+}
+
+export component EqPage inherits Rectangle {
+    width: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
+    background: Theme.bg;
+    VerticalLayout {
+        spacing: 0;
+
+        Rectangle {
+            height: 58px; background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 12px; spacing: 6px;
+                IconButton { icon: "back"; tint: Theme.text; clicked => { App.navigate("settings"); } }
+                Text { text: "Equalizer"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; horizontal-stretch: 1; vertical-alignment: center; }
+                TextButton { text: "Reset"; compact: true; clicked => { App.apply-preset(0); } }
+            }
+        }
+
+        ScrollView {
+            min-width: 0px;
+            width: 100%; height: 34px;
+            HorizontalLayout {
+                spacing: 8px;
+                padding-left: 16px; padding-right: 16px;
+                for tab in ["Equalizer", "Dynamics", "Visualizer", "Profiles"] : Chip {
+                    text: tab;
+                    selected: App.eq-tab == tab;
+                    clicked => { App.eq-tab = tab; }
+                }
+            }
+        }
+
+        ScrollView {
+            min-width: 0px;
+            width: 100%; vertical-stretch: 1;
+            min-height: 0px;
+            VerticalLayout {
+                padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 20px;
+                spacing: 12px;
+
+                Rectangle {
+                    height: 48px; border-radius: 8px; background: Theme.surface-2;
+                    HorizontalLayout {
+                        padding: 5px; spacing: 10px;
+                        Cover { art: App.current.art; accent: App.current.accent; width: 38px; height: 38px; radius: 4px; icon-size: 15px; }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 0px; alignment: center;
+                            Text { text: App.current.title; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 650; overflow: elide; }
+                            Text { text: App.headphone-profile; color: Theme.accent; font-size: (10px * Theme.font-scale); overflow: elide; }
+                        }
+                        Icon { name: "headphones"; tint: Theme.text-sub; size: 18px; }
+                    }
+                }
+
+                if App.eq-tab == "Equalizer" : VerticalLayout {
+                    spacing: 10px;
+
+                    // ── Segmented view switch, mirroring Equalizer314 ─────────
+                    Rectangle {
+                        height: 40px; border-radius: 8px; background: Theme.surface-2;
+                        HorizontalLayout {
+                            padding: 3px; spacing: 3px;
+                            for view in ["Parametric", "Graphic", "Table"] : Rectangle {
+                                horizontal-stretch: 1; border-radius: 6px;
+                                background: App.eq-view == view ? Theme.accent : transparent;
+                                animate background { duration: 160ms; }
+                                Text {
+                                    text: view;
+                                    color: App.eq-view == view ? Theme.bg : Theme.text-sub;
+                                    font-size: (12px * Theme.font-scale); font-weight: 700;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                                TouchArea { width: 100%; height: 100%; clicked => { App.eq-view = view; } }
+                            }
+                        }
+                    }
+
+                    // ── Response graph with toolbar ────────────────────────
+                    Rectangle {
+                        height: 252px; border-radius: 12px; background: Theme.surface;
+                        border-width: 1px; border-color: Theme.line;
+                        VerticalLayout {
+                            padding: 8px; spacing: 4px;
+                            HorizontalLayout {
+                                spacing: 5px; height: 30px;
+                                Rectangle {
+                                    width: 36px; height: 28px; border-radius: 7px;
+                                    background: App.eq-on ? Theme.accent : Theme.surface-3;
+                                    Icon { name: App.eq-on ? "check" : "close"; tint: App.eq-on ? Theme.bg : Theme.text-sub; size: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                    TouchArea { width: 100%; height: 100%; clicked => { App.toggle-eq(); } }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1; height: 28px; border-radius: 14px;
+                                    background: Theme.bg; border-width: 1px; border-color: Theme.line;
+                                    Text {
+                                        text: App.eq-on ? "Band " + (App.eq-selected + 1) + ": " + Math.round(App.eq-gains[App.eq-selected] * 10) / 10 + " dB  |  " + App.eq-type-labels[App.eq-selected] : "EQ bypassed";
+                                        color: Theme.text-sub; font-size: (9.5px * Theme.font-scale);
+                                        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                                    }
+                                }
+                                Rectangle {
+                                    width: 36px; height: 28px; border-radius: 7px; background: Theme.surface-3;
+                                    Icon { name: "history"; tint: Theme.text-sub; size: 14px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                    TouchArea { width: 100%; height: 100%; clicked => { App.apply-preset(0); } }
+                                }
+                            }
+                            Rectangle {
+                                height: 188px; background: transparent;
+                                // horizontal dB grid
+                                for row in [0, 1, 2, 3, 4] : Rectangle {
+                                    width: 100%; height: 1px;
+                                    background: row == 2 ? Theme.text-faint : Theme.line;
+                                    opacity: row == 2 ? 0.7 : 0.45;
+                                    y: (parent.height - 1px) * row / 4;
+                                }
+                                // logarithmic vertical grid (100 / 1k / 10k)
+                                for col in [0.233, 0.566, 0.899] : Rectangle {
+                                    width: 1px; height: 100%; background: Theme.line; opacity: 0.3;
+                                    x: (parent.width - 1px) * col;
+                                }
+                                for i in 5 : Text {
+                                    text: ["+20", "+10", "0", "-10", "-20"][i]; color: Theme.text-faint; font-size: (7.5px * Theme.font-scale);
+                                    x: 2px;
+                                    y: Math.max(0px, (parent.height - 10px) * i / 4 - 2px);
+                                }
+                                for i in 3 : Text {
+                                    text: ["100", "1k", "10k"][i]; color: Theme.text-faint; font-size: (7.5px * Theme.font-scale);
+                                    x: (parent.width - 26px) * (i == 0 ? 0.233 : (i == 1 ? 0.566 : 0.899));
+                                    y: parent.height - 10px;
+                                }
+                                Path {
+                                    width: 100%; height: 100%;
+                                    viewbox-width: 300.0; viewbox-height: 120.0;
+                                    commands: App.eq-fill;
+                                    fill: Theme.accent;
+                                    opacity: 0.16;
+                                    stroke: transparent;
+                                }
+                                Path {
+                                    width: 100%; height: 100%;
+                                    viewbox-width: 300.0; viewbox-height: 120.0;
+                                    commands: App.eq-curve;
+                                    stroke: App.eq-on ? Theme.text : Theme.text-faint;
+                                    stroke-width: 2.2px;
+                                    fill: transparent;
+                                }
+                                for i in 10 : Rectangle {
+                                    width: App.eq-selected == i ? 16px : 12px;
+                                    height: App.eq-selected == i ? 16px : 12px;
+                                    border-radius: self.width / 2;
+                                    background: Theme.surface;
+                                    border-width: App.eq-selected == i ? 3px : 2px;
+                                    border-color: App.eq-on ? Theme.accent : Theme.text-faint;
+                                    x: Math.max(0px, Math.min(parent.width - self.width, (parent.width - self.width) * App.eq-x[i]));
+                                    y: Math.max(0px, Math.min(parent.height - self.height, (1 - (App.eq-gains[i] + 20) / 40) * (parent.height - self.height)));
+                                    animate x, y, width, height { duration: 90ms; }
+                                }
+                                TouchArea {
+                                    width: 100%; height: 100%;
+                                    moved => {
+                                        if (self.pressed) {
+                                            App.eq-drag(Math.max(0, Math.min(1, self.mouse-x / self.width)), 20 - (self.mouse-y / self.height) * 40);
+                                        }
+                                    }
+                                    clicked => {
+                                        App.eq-drag(Math.max(0, Math.min(1, self.mouse-x / self.width)), 20 - (self.mouse-y / self.height) * 40);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Band strip, like Equalizer314's numbered band cards.
+                    ScrollView {
+                        min-width: 0px;
+                        width: 100%; height: 48px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in 10 : Rectangle {
+                                width: 54px; height: 44px; border-radius: 8px;
+                                background: App.eq-selected == i ? Theme.accent : Theme.surface-2;
+                                border-width: 1px;
+                                border-color: App.eq-selected == i ? Theme.accent : Theme.line;
+                                animate background { duration: 140ms; }
+                                VerticalLayout {
+                                    alignment: center; spacing: 0px;
+                                    Text { text: (i + 1); color: App.eq-selected == i ? Theme.bg : Theme.text; font-size: (13px * Theme.font-scale); font-weight: 800; horizontal-alignment: center; }
+                                    Text { text: App.eq-type-labels[i]; color: App.eq-selected == i ? Theme.bg : Theme.text-sub; font-size: (6.5px * Theme.font-scale); horizontal-alignment: center; }
+                                }
+                                TouchArea { width: 100%; height: 100%; clicked => { App.eq-selected = i; } }
+                            }
+                        }
+                    }
+
+                    // ── Parametric editor ──────────────────────────────────
+                    if App.eq-view == "Parametric" : VerticalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            border-radius: 12px; background: Theme.surface; border-width: 1px; border-color: Theme.line;
+                            VerticalLayout {
+                                padding: 10px; spacing: 6px;
+                                HorizontalLayout { spacing: 5px;
+                                    for t in 6 : Rectangle {
+                                        horizontal-stretch: 1; height: 30px; border-radius: 6px;
+                                        background: App.eq-types[App.eq-selected] == t ? Theme.accent : Theme.surface-2;
+                                        Text { text: ["PEAK", "LSHELF", "HSHELF", "LPF", "HPF", "BYPASS"][t]; color: App.eq-types[App.eq-selected] == t ? Theme.bg : Theme.text-sub; font-size: (8px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                        TouchArea { width: 100%; height: 100%; clicked => { App.set-eq-type(App.eq-selected, t); } }
+                                    }
+                                }
+                                ValueSlider { label: "Frequency"; value: App.eq-x[App.eq-selected]; min: 0.0; max: 1.0; display: App.eq-freq-labels[App.eq-selected] + " Hz"; changed(v) => { App.set-eq-freq(App.eq-selected, v); } }
+                                ValueSlider { label: "Gain"; value: App.eq-gains[App.eq-selected]; min: -20; max: 20; suffix: " dB"; changed(v) => { App.set-eq(App.eq-selected, v); } }
+                                ValueSlider { label: "Q factor"; value: App.eq-q[App.eq-selected]; min: 0.2; max: 8.0; suffix: ""; changed(v) => { App.set-eq-q(App.eq-selected, v); } }
+                            }
+                        }
+                        Rectangle {
+                            height: 54px; border-radius: 10px; background: Theme.surface;
+                            border-width: 1px; border-color: Theme.line;
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 10px; spacing: 8px;
+                                ValueSlider { horizontal-stretch: 1; label: "Preamp"; value: App.preamp; min: -12; max: 12; suffix: " dB"; changed(v) => { App.set-preamp(v); } }
+                            }
+                        }
+                    }
+
+                    // ── Graphic editor ─────────────────────────────────────
+                    if App.eq-view == "Graphic" : VerticalLayout {
+                        spacing: 6px;
+                        ScrollView {
+                            min-width: 0px; width: 100%; height: 310px;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                for i in 10 : Rectangle {
+                                    width: 60px; height: 300px; border-radius: 8px;
+                                    background: App.eq-selected == i ? Theme.surface-2 : Theme.surface;
+                                    border-width: 1px; border-color: Theme.line;
+                                    VerticalLayout {
+                                        padding: 5px; spacing: 2px;
+                                        Text { text: App.eq-freq-labels[i]; color: Theme.text; font-size: (8px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                        Text { text: (App.eq-gains[i] > 0 ? "+" : "") + Math.round(App.eq-gains[i] * 10) / 10; color: Theme.accent; font-size: (8px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                        Text { text: (Math.round(App.eq-q[i] * 100) / 100) + "Q"; color: Theme.text-faint; font-size: (7px * Theme.font-scale); horizontal-alignment: center; }
+                                        VerticalFader { index: i; value: App.eq-gains[i]; horizontal-stretch: 1; }
+                                        Text { text: App.eq-type-labels[i]; color: Theme.text-sub; font-size: (6.5px * Theme.font-scale); horizontal-alignment: center; }
+                                    }
+                                    TouchArea { width: 100%; height: 100%; clicked => { App.eq-selected = i; } }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            height: 54px; border-radius: 10px; background: Theme.surface; border-width: 1px; border-color: Theme.line;
+                            HorizontalLayout { padding-left: 12px; padding-right: 8px; spacing: 8px;
+                                ValueSlider { horizontal-stretch: 1; label: "Preamp"; value: App.preamp; min: -12; max: 12; suffix: " dB"; changed(v) => { App.set-preamp(v); } }
+                            }
+                        }
+                    }
+
+                    // ── Table editor ───────────────────────────────────────
+                    if App.eq-view == "Table" : VerticalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            border-radius: 10px; background: Theme.surface; border-width: 1px; border-color: Theme.line;
+                            VerticalLayout {
+                                padding: 6px; spacing: 2px;
+                                HorizontalLayout {
+                                    height: 24px; spacing: 4px;
+                                    Text { width: 26px; text: "#"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                    Text { horizontal-stretch: 1; text: "Type"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); font-weight: 700; }
+                                    Text { width: 62px; text: "Hz"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                    Text { width: 50px; text: "dB"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                    Text { width: 46px; text: "Q"; color: Theme.text-faint; font-size: (9px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; }
+                                }
+                                for i in 10 : Rectangle {
+                                    height: 34px; border-radius: 6px;
+                                    background: App.eq-selected == i ? Theme.surface-3 : transparent;
+                                    HorizontalLayout {
+                                        spacing: 4px; padding-left: 2px; padding-right: 2px;
+                                        Text { width: 26px; text: (i + 1); color: Theme.text-sub; font-size: (10px * Theme.font-scale); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                        Text { horizontal-stretch: 1; text: App.eq-type-labels[i]; color: Theme.text; font-size: (9.5px * Theme.font-scale); vertical-alignment: center; }
+                                        Text { width: 62px; text: App.eq-freq-labels[i]; color: Theme.text-sub; font-size: (9.5px * Theme.font-scale); horizontal-alignment: center; vertical-alignment: center; }
+                                        Text { width: 50px; text: (Math.round(App.eq-gains[i] * 10) / 10); color: Theme.accent; font-size: (9.5px * Theme.font-scale); horizontal-alignment: center; vertical-alignment: center; }
+                                        Text { width: 46px; text: (Math.round(App.eq-q[i] * 100) / 100); color: Theme.text-sub; font-size: (9.5px * Theme.font-scale); horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                    TouchArea { width: 100%; height: 100%; clicked => { App.eq-selected = i; } }
+                                }
+                            }
+                        }
+                        Text { text: "Tap a row, then edit it in Parametric view. Double-tap the graph to jump to a band."; color: Theme.text-faint; font-size: (9px * Theme.font-scale); wrap: word-wrap; }
+                    }
+
+                    GroupLabel { text: "HEADPHONE PROFILES"; }
+                    for row in (App.headphone-profiles.length + 1) / 2 : HorizontalLayout {
+                        spacing: 8px;
+                        for col in 2 : Rectangle {
+                            property <int> idx: row * 2 + col;
+                            visible: idx < App.headphone-profiles.length;
+                            horizontal-stretch: 1;
+                            height: 54px; border-radius: 10px;
+                            background: App.headphone-index == idx ? Theme.surface-3 : Theme.surface-2;
+                            border-width: 1px;
+                            border-color: App.headphone-index == idx ? Theme.accent : Theme.line;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 8px; spacing: 8px;
+                                Rectangle { width: 28px; height: 28px; border-radius: 8px; background: App.headphone-index == idx ? Theme.accent : Theme.surface-3;
+                                    Icon { name: "headphones"; tint: App.headphone-index == idx ? Theme.bg : Theme.accent; size: 14px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                }
+                                Text { text: App.headphone-profiles[idx]; color: Theme.text; font-size: (10.5px * Theme.font-scale); font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; max-lines: 2; }
+                                if App.headphone-index == idx : Icon { name: "check"; tint: Theme.accent; size: 14px; }
+                            }
+                            TouchArea { width: 100%; height: 100%; clicked => { App.apply-headphone(idx); } }
+                        }
+                    }
+                    Text { text: "Community corrections for popular headphones. Select Flat for no correction, or search the online AutoEQ database below."; color: Theme.text-faint; font-size: (9.5px * Theme.font-scale); wrap: word-wrap; }
+
+                    GroupLabel { text: "PRESETS"; }
+                    for row in (App.eq-presets.length + 1) / 2 : HorizontalLayout {
+                        spacing: 8px;
+                        for col in 2 : Rectangle {
+                            property <int> idx: row * 2 + col;
+                            visible: idx < App.eq-presets.length;
+                            horizontal-stretch: 1;
+                            height: 50px; border-radius: 10px;
+                            background: App.eq-preset == idx ? Theme.surface-3 : Theme.surface-2;
+                            border-width: 1px;
+                            border-color: App.eq-preset == idx ? Theme.accent : Theme.line;
+                            HorizontalLayout {
+                                padding-left: 11px; padding-right: 9px; spacing: 8px;
+                                Text { text: App.eq-presets[idx]; color: Theme.text; font-size: (11.5px * Theme.font-scale); font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                                if App.eq-preset == idx : Icon { name: "check"; tint: Theme.accent; size: 14px; }
+                            }
+                            TouchArea { width: 100%; height: 100%; clicked => { App.apply-preset(idx); } }
+                        }
+                    }
+
+                    GroupLabel { text: "AUTO EQ DATABASE · ONLINE"; }
+                    Text { text: "Search 8,850 measured headphones and IEMs. Rift downloads the AutoEQ parametric profile and maps it to all 10 bands with the correct preamp."; color: Theme.text-faint; font-size: (9.5px * Theme.font-scale); wrap: word-wrap; }
+                    Rectangle {
+                        height: 44px; border-radius: 9px; background: Theme.surface;
+                        border-width: 1px; border-color: Theme.line;
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px; spacing: 8px;
+                            Icon { name: "headphones"; tint: Theme.accent; size: 17px; }
+                            TextInput {
+                                horizontal-stretch: 1; height: 100%;
+                                text: App.eq-search;
+                                color: Theme.text;
+                                font-size: (12.5px * Theme.font-scale);
+                                single-line: true;
+                                edited => { App.set-eq-search(self.text); }
+                            }
+                            Text { text: "Type a model"; visible: App.eq-search == ""; color: Theme.text-faint; font-size: (11px * Theme.font-scale); vertical-alignment: center; }
+                        }
+                    }
+                    if App.eq-results.length == 0 : Text { text: "No matching headphones. Try the model number or brand."; color: Theme.text-sub; font-size: (10.5px * Theme.font-scale); }
+                    for i in 8 : Rectangle {
+                        visible: i < App.eq-results.length;
+                        height: 56px; border-radius: 9px;
+                        background: Theme.surface-2;
+                        border-width: 1px; border-color: Theme.line;
+                        HorizontalLayout {
+                            padding-left: 11px; padding-right: 9px; spacing: 8px;
+                            Rectangle { width: 32px; height: 32px; border-radius: 8px; background: Theme.surface-3;
+                                Icon { name: "headphones"; tint: Theme.accent; size: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                            }
+                            Text { text: App.eq-results[i]; color: Theme.text; font-size: (11.5px * Theme.font-scale); font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                            TextButton { text: "Apply"; compact: true; primary: true; clicked => { App.apply-autoeq(i); } }
+                        }
+                    }
+
+                    GroupLabel { text: "SOUND SHAPING"; }
+                    VerticalLayout { spacing: 2px;
+                        ValueSlider { label: "Speed"; value: App.speed; min: 0.5; max: 2.0; suffix: "×"; changed(v) => { App.set-speed(v); } }
+                        ValueSlider { label: "Pitch"; value: App.pitch; min: -12; max: 12; suffix: " st"; changed(v) => { App.set-pitch(v); } }
+                        ValueSlider { label: "Bass boost"; value: App.bass-boost; min: 0; max: 12; suffix: " dB"; changed(v) => { App.set-bass(v); } }
+                        ValueSlider { label: "Reverb"; value: App.reverb; min: 0; max: 1; suffix: ""; changed(v) => { App.set-reverb(v); } }
+                    }
+                    ToggleRow { title: "Volume normalizer"; subtitle: "Even out quiet and loud tracks"; icon: "volume"; checked: App.normalizer; toggled(v) => { App.toggle-normalizer(); } }
+                }
+
+                if App.eq-tab == "Dynamics" : VerticalLayout {
+                    spacing: 10px;
+                    GroupLabel { text: "COMPRESSOR"; }
+                    ToggleRow { title: "Compressor"; subtitle: "Glue the mix with soft-knee gain control"; icon: "eq"; checked: App.compressor; toggled(v) => { App.set-compressor(v); } }
+                    if App.compressor : VerticalLayout { spacing: 2px;
+                        ValueSlider { label: "Threshold"; value: App.comp-threshold; min: -48; max: 0; suffix: " dB"; changed(v) => { App.set-comp-threshold(v); } }
+                        ValueSlider { label: "Ratio"; value: App.comp-ratio; min: 1; max: 20; suffix: ":1"; changed(v) => { App.set-comp-ratio(v); } }
+                        ValueSlider { label: "Attack"; value: App.comp-attack; min: 1; max: 200; suffix: " ms"; changed(v) => { App.set-comp-attack(v); } }
+                        ValueSlider { label: "Release"; value: App.comp-release; min: 20; max: 1000; suffix: " ms"; changed(v) => { App.set-comp-release(v); } }
+                        ValueSlider { label: "Makeup"; value: App.comp-makeup; min: 0; max: 24; suffix: " dB"; changed(v) => { App.set-comp-makeup(v); } }
+                    }
+
+                    GroupLabel { text: "MULTIBAND COMPRESSOR"; }
+                    ToggleRow { title: "3-band MBC"; subtitle: "Independent low, mid and high control"; icon: "visualizer"; checked: App.mbc; toggled(v) => { App.set-mbc(v); } }
+                    if App.mbc : VerticalLayout { spacing: 2px;
+                        ValueSlider { label: "Low threshold"; value: App.mbc-low-threshold; min: -48; max: 0; suffix: " dB"; changed(v) => { App.set-mbc-band(0, v, App.mbc-low-ratio); } }
+                        ValueSlider { label: "Low ratio"; value: App.mbc-low-ratio; min: 1; max: 20; suffix: ":1"; changed(v) => { App.set-mbc-band(0, App.mbc-low-threshold, v); } }
+                        ValueSlider { label: "Mid threshold"; value: App.mbc-mid-threshold; min: -48; max: 0; suffix: " dB"; changed(v) => { App.set-mbc-band(1, v, App.mbc-mid-ratio); } }
+                        ValueSlider { label: "Mid ratio"; value: App.mbc-mid-ratio; min: 1; max: 20; suffix: ":1"; changed(v) => { App.set-mbc-band(1, App.mbc-mid-threshold, v); } }
+                        ValueSlider { label: "High threshold"; value: App.mbc-high-threshold; min: -48; max: 0; suffix: " dB"; changed(v) => { App.set-mbc-band(2, v, App.mbc-high-ratio); } }
+                        ValueSlider { label: "High ratio"; value: App.mbc-high-ratio; min: 1; max: 20; suffix: ":1"; changed(v) => { App.set-mbc-band(2, App.mbc-high-threshold, v); } }
+                    }
+
+                    GroupLabel { text: "LIMITER"; }
+                    ToggleRow { title: "Brickwall limiter"; subtitle: "Transparent clip protection"; icon: "volume"; checked: App.limiter; toggled(v) => { App.set-limiter(v); } }
+                    if App.limiter : ValueSlider { label: "Ceiling"; value: App.limiter-ceiling; min: -24; max: 0; suffix: " dB"; changed(v) => { App.set-limiter-ceiling(v); } }
+
+                    GroupLabel { text: "NOISE GATE"; }
+                    ToggleRow { title: "Noise gate"; subtitle: "Silence hiss between quiet passages"; icon: "wave"; checked: App.gate; toggled(v) => { App.set-gate(v); } }
+                    if App.gate : VerticalLayout { spacing: 2px;
+                        ValueSlider { label: "Threshold"; value: App.gate-threshold; min: -80; max: -20; suffix: " dB"; changed(v) => { App.set-gate-threshold(v); } }
+                        ValueSlider { label: "Release"; value: App.gate-release; min: 20; max: 500; suffix: " ms"; changed(v) => { App.set-gate-release(v); } }
+                    }
+                }
+
+                if App.eq-tab == "Visualizer" : VerticalLayout {
+                    spacing: 10px;
+                    GroupLabel { text: "LIVE SPECTRUM"; }
+                    Rectangle {
+                        height: 250px; border-radius: 8px; background: Theme.surface; clip: true;
+                        if App.spectrum.length >= 32 : Rectangle {
+                            width: 100%; height: 100%;
+                            if App.visualizer-mode == "Bars" : HorizontalLayout {
+                                alignment: space-between;
+                                cross-axis-alignment: end;
+                                padding: 12px;
+                                for i in 32 : Rectangle {
+                                    width: 4px; border-radius: 2px;
+                                    height: Math.max(4px, App.spectrum[i] * 220px);
+                                    background: @linear-gradient(0deg, Theme.accent 0%, Theme.accent-2 100%);
+                                }
+                            }
+                            if App.visualizer-mode == "Mirror" : HorizontalLayout {
+                                alignment: space-between;
+                                cross-axis-alignment: center;
+                                padding: 12px;
+                                for i in 32 : Rectangle {
+                                    width: 4px; border-radius: 2px;
+                                    height: Math.max(4px, App.spectrum[i] * 220px);
+                                    background: @linear-gradient(0deg, Theme.accent 0%, Theme.accent-2 100%);
+                                }
+                            }
+                            if App.visualizer-mode == "Pulse" : HorizontalLayout {
+                                alignment: space-around;
+                                cross-axis-alignment: center;
+                                padding: 16px;
+                                for i in 24 : Rectangle {
+                                    width: (6px + App.spectrum[i] * 30px);
+                                    height: (6px + App.spectrum[i] * 30px);
+                                    border-radius: self.width / 2;
+                                    background: Theme.accent;
+                                    opacity: 0.35 + App.spectrum[i] * 0.65;
+                                }
+                            }
+                        }
+                        if App.spectrum.length < 32 : VerticalLayout {
+                            alignment: center;
+                            Text { text: "Play a track to see the spectrum"; color: Theme.text-sub; font-size: (12px * Theme.font-scale); horizontal-alignment: center; }
+                        }
+                    }
+                    HorizontalLayout { spacing: 8px;
+                        for mode in ["Bars", "Mirror", "Pulse"] : Chip {
+                            text: mode;
+                            selected: App.visualizer-mode == mode;
+                            clicked => { App.set-visualizer-mode(mode); }
+                        }
+                    }
+                    ToggleRow { title: "Show in Now Playing"; subtitle: "Live bars under the progress bar"; icon: "visualizer"; checked: App.visualizer-on; toggled(v) => { App.visualizer-on = v; App.save-settings(); } }
+                    Text { text: "The analyser uses the same 32-band Goertzel spectrum as the player. It runs on the audio thread and never blocks playback."; color: Theme.text-faint; font-size: (9.5px * Theme.font-scale); wrap: word-wrap; }
+                }
+
+                if App.eq-tab == "Profiles" : VerticalLayout {
+                    spacing: 10px;
+                    GroupLabel { text: "SAVED PROFILES"; }
+                    HorizontalLayout { spacing: 8px;
+                        Text { text: App.eq-profiles.length == 0 ? "No saved profiles yet" : App.eq-profiles.length + " saved profiles"; color: Theme.text-sub; font-size: (11px * Theme.font-scale); horizontal-stretch: 1; vertical-alignment: center; }
+                        TextButton { text: "Save current"; compact: true; primary: true; clicked => { App.save-profile(); } }
+                    }
+                    for i in App.eq-profiles.length : Rectangle {
+                        height: 54px; border-radius: 10px; background: Theme.surface-2;
+                        border-width: 1px; border-color: Theme.line;
+                        HorizontalLayout {
+                            padding-left: 11px; padding-right: 10px; spacing: 10px;
+                            Rectangle { width: 30px; height: 30px; border-radius: 8px; background: Theme.surface-3;
+                                Icon { name: "eq"; tint: Theme.accent; size: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                            }
+                            Text { text: App.eq-profiles[i]; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                            Text { text: "Apply"; color: Theme.accent; font-size: (10.5px * Theme.font-scale); font-weight: 700; vertical-alignment: center; }
+                        }
+                        TouchArea { width: 100%; height: 100%; clicked => { App.apply-profile(i); } }
+                    }
+
+                    GroupLabel { text: "SCENES"; }
+                    GridLayout {
+                        spacing: 8px;
+                        for scene in [
+                            { title: "Slowed + reverb", sub: "0.82× · hall", id: 6 },
+                            { title: "Nightcore", sub: "1.28× · bright", id: 7 },
+                            { title: "Bass worship", sub: "+9 dB low", id: 8 },
+                            { title: "Clear sound", sub: "flat + vocal", id: 9 }
+                        ] : Rectangle {
+                            height: 62px; border-radius: 8px; background: Theme.surface-2;
+                            VerticalLayout { padding: 10px; spacing: 2px;
+                                Text { text: scene.title; color: Theme.text; font-size: (12px * Theme.font-scale); font-weight: 650; }
+                                Text { text: scene.sub; color: Theme.text-sub; font-size: (10px * Theme.font-scale); }
+                            }
+                            TouchArea { width: 100%; height: 100%; clicked => { App.apply-preset(scene.id); } }
+                        }
+                    }
+
+                    GroupLabel { text: "HEADPHONE PROFILES"; }
+                    for row in (App.headphone-profiles.length + 1) / 2 : HorizontalLayout {
+                        spacing: 8px;
+                        for col in 2 : Rectangle {
+                            property <int> idx: row * 2 + col;
+                            visible: idx < App.headphone-profiles.length;
+                            horizontal-stretch: 1;
+                            height: 48px; border-radius: 9px;
+                            background: App.headphone-index == idx ? Theme.surface-3 : Theme.surface-2;
+                            border-width: 1px; border-color: App.headphone-index == idx ? Theme.accent : Theme.line;
+                            Text { text: App.headphone-profiles[idx]; color: Theme.text; font-size: (10.5px * Theme.font-scale); font-weight: 600; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; max-lines: 2; }
+                            TouchArea { width: 100%; height: 100%; clicked => { App.apply-headphone(idx); } }
+                        }
+                    }
+                    Text { text: "Saving a profile stores the complete chain: EQ gains, bass, reverb, speed, pitch, compressor, limiter, gate and multiband settings."; color: Theme.text-faint; font-size: (9.5px * Theme.font-scale); wrap: word-wrap; }
+                }
+
+                GroupLabel { text: "SLEEP TIMER"; }
+                ScrollView {
+                    min-width: 0px;
+                    width: 100%; height: 34px;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        for m in [0, 5, 10, 15, 30, 45, 60, 90] : Chip {
+                            text: m == 0 ? "Off" : m + " min";
+                            selected: App.sleep-minutes == m;
+                            clicked => { App.set-sleep(m); }
+                        }
+                    }
+                }
+                if App.sleep-minutes > 0 : Text { text: "Stops playback in " + App.sleep-label; color: Theme.accent; font-size: (11px * Theme.font-scale); }
+
+                Rectangle { height: 8px; }
+            }
+        }
+    }
+}

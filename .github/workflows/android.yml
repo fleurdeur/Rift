@@ -1,0 +1,78 @@
+name: Android release
+
+on:
+  # Manual only: a release needs the signing secrets below. Until they are set,
+  # a tag push would only produce a failed job.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + Android targets
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android i686-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.1.10909125"
+
+      - name: Build native libraries
+        # armv7 is omitted until skia-binaries publishes 0.157.0 for
+        # armv7-linux-androideabi; the download 404s and a full Skia build
+        # exceeds the job budget.
+        env:
+          ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-35/android.jar
+        run: |
+          for abi in arm64-v8a x86_64 x86; do
+            cargo ndk -t "$abi" -P 26 build --release
+          done
+
+      - name: Stage jniLibs
+        run: |
+          mkdir -p jniLibs/arm64-v8a jniLibs/x86_64 jniLibs/x86
+          cp target/aarch64-linux-android/release/libriff.so jniLibs/arm64-v8a/
+          cp target/x86_64-linux-android/release/libriff.so jniLibs/x86_64/
+          cp target/i686-linux-android/release/libriff.so jniLibs/x86/
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.RIFT_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.RIFT_KEYSTORE_PASS }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Missing RIFT_KEYSTORE_B64 secret" >&2; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/.rift-release.jks"
+          echo "RIFT_KEYSTORE=$HOME/.rift-release.jks" >> "$GITHUB_ENV"
+          echo "RIFT_KEYSTORE_PASS=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+
+      - name: Package signed APKs
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_JAR: /usr/local/lib/android/sdk/platforms/android-35/android.jar
+          JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21/latest
+          RIFT_VERSION: ${{ github.ref_name }}
+        run: |
+          RIFT_ABIS="arm64-v8a" ./scripts/package-android.sh
+          RIFT_ABIS="x86_64 x86" ./scripts/package-android.sh
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/Rift-*-arm64-v8a.apk
+            target/Rift-*-universal.apk

@@ -1,0 +1,193 @@
+import { Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Icon } from "icons.slint";
+import { App } from "state.slint";
+import { TrackCard, TrackRow, QuickTile, QuickCard, Chip, RevealText, RevealBlock } from "widgets.slint";
+
+export component HomePage inherits Rectangle {
+    width: 100%;
+    vertical-stretch: 1;
+    min-height: 0px;
+    background: Theme.bg;
+
+    VerticalLayout {
+        spacing: 0;
+
+        // Spotify-style top row: profile avatar, filter pills, release pill.
+        Rectangle {
+            height: 58px;
+            background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 14px;
+                spacing: 10px;
+                Rectangle {
+                    width: 34px; height: 34px; border-radius: 17px;
+                    background: @linear-gradient(135deg, #e8622c 0%, Theme.accent 100%);
+                    Text { text: App.account-initial; color: #000000; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { App.navigate("settings"); } }
+                }
+                ScrollView {
+                    horizontal-stretch: 1;
+                    height: 32px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Chip { text: "Music"; selected: true; clicked => { } }
+                        Chip { text: "Local files"; clicked => { App.navigate("local"); } }
+                        Chip { text: "History"; clicked => { App.navigate("history"); } }
+                    }
+                }
+                Rectangle {
+                    height: 30px; border-radius: 15px; background: Theme.surface-2;
+                    width: 92px;
+                    HorizontalLayout { alignment: center; spacing: 5px;
+                        Icon { name: "sparkle"; tint: Theme.accent; size: 13px; }
+                        Text { text: "Rift 1.0.3"; color: Theme.text; font-size: (10.5px * Theme.font-scale); font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { width: 100%; height: 100%; clicked => { App.navigate("settings"); } }
+                }
+            }
+        }
+
+        ScrollView {
+            min-width: 0px;
+            width: 100%;
+            vertical-stretch: 1;
+            min-height: 0px;
+            VerticalLayout {
+                min-width: 0px;
+                width: 100%;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 24px;
+                spacing: 14px;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    padding-top: 4px;
+                    RevealText { text: App.greeting; color: Theme.text; font-size: (27px * Theme.font-scale); font-weight: 800; delay: 30ms; }
+                    RevealText { text: App.greeting-sub; color: Theme.text-sub; font-size: (12px * Theme.font-scale); delay: 90ms; }
+                }
+
+                // Shortcut grid, like Spotify's recents.
+                RevealBlock {
+                    delay: 140ms;
+                    height: 144px;
+                    VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            QuickTile { target: "liked"; icon: "heart"; title: "Liked songs"; sub: App.liked-count + " tracks"; accent: Theme.accent; }
+                            QuickTile { target: "local"; icon: "folder"; title: "Local files"; sub: App.local-count + " tracks"; accent: Theme.accent-2; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            QuickTile { target: "history"; icon: "history"; title: "History"; sub: App.history.length + " recently"; accent: Theme.accent; }
+                            QuickTile { target: "queue"; icon: "queue"; title: "Queue"; sub: App.queue.length + " up next"; accent: Theme.accent-2; }
+                        }
+                    }
+                }
+
+                if App.home-made.length > 0 : VerticalLayout {
+                    spacing: 8px;
+                    RevealText { text: "Made for you"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 200ms; }
+                    ScrollView {
+                        min-width: 0px;
+                        height: 218px;
+                        width: 100%;
+                        HorizontalLayout {
+                            min-width: 0px;
+                            spacing: 12px;
+                            padding-right: 16px;
+                            for t in App.home-made : TrackCard { item: t; }
+                        }
+                    }
+                }
+
+                if App.home-recent.length > 0 : VerticalLayout {
+                    spacing: 8px;
+                    RevealText { text: "Recently played"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 240ms; }
+                    ScrollView {
+                        min-width: 0px;
+                        height: 218px;
+                        width: 100%;
+                        HorizontalLayout {
+                            min-width: 0px;
+                            spacing: 12px;
+                            padding-right: 16px;
+                            for t in App.home-recent : TrackCard { item: t; }
+                        }
+                    }
+                }
+
+                if App.home-regional.length > 0 : VerticalLayout {
+                    spacing: 2px;
+                    RevealText { text: App.region-name == "Global" ? "Popular right now" : "Popular in " + App.region-name; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 280ms; }
+                    for t in App.home-regional : TrackRow { item: t; }
+                }
+
+                if App.home-trending.length > 0 : VerticalLayout {
+                    spacing: 2px;
+                    RevealText { text: "Trending worldwide"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 300ms; }
+                    for t in App.home-trending : TrackRow { item: t; }
+                }
+
+                if App.home-quick.length > 0 : VerticalLayout {
+                    spacing: 8px;
+                    RevealText { text: "Quick picks"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 320ms; }
+                    for t in App.home-quick : QuickCard { item: t; }
+                }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    RevealText { text: "Browse all"; color: Theme.text; font-size: (21px * Theme.font-scale); font-weight: 800; delay: 360ms; }
+                    for row in (App.genres.length + 1) / 2 : HorizontalLayout {
+                        spacing: 10px;
+                        for col in 2 : Rectangle {
+                            horizontal-stretch: 1; height: 76px; border-radius: 12px;
+                            background: @linear-gradient(120deg, Theme.surface-2 0%, Theme.surface 100%);
+                            border-width: 1px; border-color: Theme.line;
+                            clip: true;
+                            if (row * 2 + col) < App.genres.length : Text {
+                                text: App.genres[row * 2 + col];
+                                color: Theme.text; font-size: (13.5px * Theme.font-scale); font-weight: 750;
+                                x: 12px; y: 12px; width: parent.width - 54px; height: 28px;
+                                vertical-alignment: center; overflow: elide;
+                                wrap: no-wrap;
+                            }
+                            if (row * 2 + col) < App.genres.length : Rectangle {
+                                width: 42px; height: 42px; border-radius: 10px;
+                                x: parent.width - 52px; y: parent.height - 50px;
+                                background: Math.mod(row * 2 + col, 3) == 0 ? Theme.accent : (Math.mod(row * 2 + col, 3) == 1 ? Theme.accent-2 : Theme.surface-3);
+                                Icon {
+                                    name: Math.mod(row * 2 + col, 4) == 0 ? "music" : (Math.mod(row * 2 + col, 4) == 1 ? "wave" : (Math.mod(row * 2 + col, 4) == 2 ? "sparkle" : "headphones"));
+                                    tint: Theme.bg; size: 20px;
+                                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                }
+                            }
+                            if (row * 2 + col) < App.genres.length : TouchArea {
+                                width: 100%; height: 100%;
+                                clicked => { App.navigate("search"); App.search(App.genres[row * 2 + col]); }
+                            }
+                        }
+                    }
+                }
+
+                if App.loading-home : VerticalLayout {
+                    height: 72px;
+                    alignment: center;
+                    spacing: 8px;
+                    Text { text: "Finding something good…"; color: Theme.text-sub; font-size: (12px * Theme.font-scale); horizontal-alignment: center; }
+                }
+
+                if App.home-recent.length == 0 && App.home-trending.length == 0 && !App.loading-home : VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Your home is quiet"; color: Theme.text; font-size: (16px * Theme.font-scale); font-weight: 700; }
+                    Text { text: "Search for music, scan local files, or connect Spotify in Settings."; color: Theme.text-sub; font-size: (12px * Theme.font-scale); wrap: word-wrap; }
+                }
+
+                Rectangle { height: 8px; }
+            }
+        }
+    }
+}
